@@ -1,0 +1,27 @@
+# Local credentials and signing material
+.env
+.env.*
+!.env.example
+**/service-account*.json
+**/*serviceAccount*.json
+**/key.properties
+**/*.jks
+**/*.keystore
+
+# Tool output and local configuration
+**/.dart_tool/
+**/build/
+**/coverage/
+**/local.properties
+**/.idea/
+**/*.iml
+*.log
+.DS_Store
+*.fig
+_design_refs/
+tmp/
+.firebase/
+functions/lib/
+**/node_modules/
+**/google-services.json
+**/GoogleService-Info.plist

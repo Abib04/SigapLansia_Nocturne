@@ -1,0 +1,23 @@
+{
+  "name": "sigaplansia-functions",
+  "private": true,
+  "main": "lib/index.js",
+  "engines": { "node": "22" },
+  "scripts": {
+    "build": "tsc",
+    "test": "node --test test/*.test.cjs",
+    "seed": "node lib/seed/gedongkiwoSeedData.js",
+    "preintegration": "npm run seed",
+    "demo": "npm run seed && cd ../app && flutter run -d chrome -t lib/main_emulator.dart",
+    "webtest": "npm run seed && node test/browser.cjs",
+    "integration": "node --test test/access.integration.cjs"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.6.0",
+    "firebase-functions": "^7.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.0"
+  }
+}
