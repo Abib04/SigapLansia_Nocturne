@@ -1,6 +1,12 @@
 import 'package:flutter/material.dart';
 
 abstract final class AppColors {
+  static const success = Color(0xFF14532D);
+  static const successLight = Color(0xFFDCFCE7);
+  static const warning = Color(0xFF78350F);
+  static const warningLight = Color(0xFFFEF3C7);
+  static const high = Color(0xFF93000A);
+  static const highLight = Color(0xFFFFDAD6);
   static const primary = Color(0xFF1D6FD0);
   static const secondary = Color(0xFF1E3761);
   static const primaryContainer = Color(0xFFD6E3FF);

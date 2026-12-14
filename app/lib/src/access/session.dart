@@ -36,6 +36,7 @@ enum AccountRole {
 class AccessSession {
   AccessSession.fromData(Data data) {
     final profile = data['profile'] as Map;
+    uid = profile['uid'] as String;
     name = profile['name'] as String;
     phone = profile['phone'] as String;
     active = profile['active'] == true;
@@ -58,18 +59,44 @@ class AccessSession {
         (first, second) =>
             (first['full_name'] as String).compareTo(second['full_name']),
       );
+      reminder = data['reminder'] == true;
       if (role == AccountRole.cadre) {
+        allowDemo = data['allow_demo'] == true;
+        alerts.addAll(
+          ((data['alerts'] ?? []) as List).map((row) => Data.from(row as Map)),
+        );
         families.addAll(
           (data['families'] as List).map((row) => Data.from(row as Map)),
         );
       }
     }
   }
-  late final String name, phone;
+  late final String uid, name, phone;
+  bool reminder = false, allowDemo = false;
+  final List<Data> alerts = [];
+  Data? elder(String id) => elders.where((row) => row['id'] == id).firstOrNull;
   late final AccountRole role;
   late final bool active, verified;
   bool get waiting => role == AccountRole.neighbor && !verified;
   final List<Data> elders = [], families = [];
+
+  // A session fetched before a check completed can contain older data.
+  int _dailyRevision = 0;
+
+  void recordCheck(Data senior, Data saved) {
+    senior['history'] = [
+      saved,
+      for (final old in (senior['history'] ?? []))
+        if (old['date_key'] != saved['date_key']) old,
+    ];
+    _dailyRevision++;
+  }
+
+  void revokeAssignment(Data senior) {
+    senior['history'] = [];
+    elders.remove(senior);
+    _dailyRevision++;
+  }
 }
 
 abstract interface class AccessGateway {
@@ -111,11 +138,57 @@ class AccessController extends ChangeNotifier {
         path = '/help';
       }
     } catch (_) {
-      error = 'Unable to connect. Check the local emulators and retry.';
+      error =
+          'Could not connect. Check the local Firebase emulators and the USB connection if using a phone, then retry.';
     } finally {
       busy = false;
       notifyListeners();
     }
+  }
+
+  bool _refreshing = false;
+
+  void _applySession(AccessSession next, int? requestedRevision) {
+    final current = session;
+    if (current != null &&
+        (next.uid != current.uid || next.role != current.role)) {
+      throw const AccessError('Session changed. Sign in again.', blocked: true);
+    }
+    // Ignore a stale directory, but always honor loss of account access.
+    if (next.active &&
+        !next.waiting &&
+        current?._dailyRevision != requestedRevision) {
+      return;
+    }
+    session = next;
+    path = next.active ? next.role.path : '/consent';
+  }
+
+  Future<void> refreshWhenIdle(bool Function() canApply) async {
+    final previous = session;
+    if (_refreshing || busy || previous == null || !canApply()) return;
+    final revision = previous._dailyRevision;
+    _refreshing = true;
+    try {
+      final next = AccessSession.fromData(await gateway.call('getSession'));
+      if (busy || previous != session || !canApply()) return;
+      _applySession(next, revision);
+      error = null;
+    } on AccessError catch (failure) {
+      if (busy || previous != session) return;
+      if (failure.blocked) {
+        session = null;
+        path = '/help';
+      }
+      error = failure.message;
+    } catch (_) {
+      if (busy || previous != session || !canApply()) return;
+      error =
+          'Refresh unavailable. Showing the last session. Use Refresh to retry.';
+    } finally {
+      _refreshing = false;
+    }
+    notifyListeners();
   }
 
   Future<void> restore() => run(() async {
@@ -128,12 +201,17 @@ class AccessController extends ChangeNotifier {
     }
   });
 
+  Future<void> refresh() => run(load);
+
   Future<void> load() async {
-    session = null;
-    path = '/start';
+    // Keep an active screen mounted while refreshing or reloading after a
+    // write. A rejected session still goes through run's blocked path.
+    if (session?.active != true) {
+      path = '/start';
+    }
+    final revision = session?._dailyRevision;
     final next = AccessSession.fromData(await gateway.call('getSession'));
-    session = next;
-    path = next.active ? next.role.path : '/consent';
+    _applySession(next, revision);
   }
 
   Future<void> signOut() => run(() async {

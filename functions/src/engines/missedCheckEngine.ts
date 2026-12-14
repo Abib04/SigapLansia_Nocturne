@@ -1,0 +1,66 @@
+import { Firestore, Timestamp, FieldValue, Transaction } from "firebase-admin/firestore";
+import { area, requireDemo, demoProject } from "../domain";
+import { Dispatch } from "./fcmRetryEngine";
+import { jakartaDateKey } from "./sevenDaySummary";
+
+export function demoMode() {
+  return process.env.FUNCTIONS_EMULATOR === "true" && process.env.GCLOUD_PROJECT === demoProject &&
+    process.env.DEMO_MODE !== "false";
+}
+
+export function priority(livesAlone: boolean) {
+  return livesAlone ? "P1" : "P2";
+}
+
+async function missing(db: Firestore, day: string, mode: "remind" | "alert") {
+  requireDemo();
+  const all = await db.collection("elders").where("posyandu_id", "==", area).where("active", "==", true).get();
+  const results = [];
+  for (const senior of all.docs) {
+    const outcome = await db.runTransaction(async tx => {
+      const key = senior.id + "_" + day;
+      const alert = db.doc("alerts/" + key + "_missed");
+      const [fresh, check, existing] = await tx.getAll(senior.ref, db.doc("daily_checks/" + key), alert);
+      const elder = fresh.data();
+      if (!elder?.active || elder.posyandu_id !== area || check.exists || existing.exists) return;
+      const rank = priority(elder.lives_alone);
+      if (mode === "alert") {
+        tx.create(alert, {
+          elder_id: senior.id, elder_name: elder.full_name, lives_alone: elder.lives_alone,
+          posyandu_id: area, cadre_uid: elder.assigned_cadre_uid, date_key: day, alert_type: "missed",
+          priority_rank: rank, status: "open", resolved: false, triggered_at: FieldValue.serverTimestamp(),
+          push_status: "pending", push_attempts: 0, claim_expires_at: null, next_retry_at: null,
+          expires_at: Timestamp.fromDate(new Date(day + "T23:59:59+07:00")),
+          acknowledged_by_uid: null, acknowledged_at: null, resolved_at: null, attempts: [],
+        });
+      }
+      return {rank, recipients: [elder.assigned_caregiver_uid, elder.assigned_volunteer_uid] as (string | null)[]};
+    });
+    if (outcome) results.push(outcome);
+  }
+  return results;
+}
+
+export async function runMissedCheckSweep(db: Firestore, day = jakartaDateKey()) {
+  const created = await missing(db, day, "alert");
+  const p1 = created.filter(row => row.rank === "P1").length;
+  return {created: created.length, p1, p2: created.length - p1, date_key: day};
+}
+
+export async function morningReminders(db: Firestore, dispatch: Dispatch, day = jakartaDateKey()) {
+  const targets = await missing(db, day, "remind");
+  const recipients = new Set(targets.flatMap(row => row.recipients));
+  for (const uid of recipients) {
+    if (uid) await dispatch(`reminder_${uid}_${day}`, uid, "A daily check is due. Open SigapLansia.");
+  }
+}
+
+export async function readQueue(db: Firestore, tx: Transaction, ids: Set<string>) {
+  const snapshot = await tx.get(db.collection("alerts").where("posyandu_id", "==", area));
+  return snapshot.docs.filter(doc => ids.has(doc.get("elder_id"))).map(doc => {
+    const {elder_id, elder_name, priority_rank, status, date_key, push_attempts, push_status, triggered_at} = doc.data();
+    return {id: doc.id, elder_id, elder_name, priority_rank, status, date_key,
+      push_attempts, push_status, triggered_ms: triggered_at.toMillis()};
+  }).sort((left, right) => left.priority_rank.localeCompare(right.priority_rank) ||
+    right.triggered_ms - left.triggered_ms || left.id.localeCompare(right.id));
+}

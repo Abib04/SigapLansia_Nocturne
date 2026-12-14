@@ -138,7 +138,7 @@ class AccessPage extends StatelessWidget {
                       if (access.session?.active == true)
                         IconButton(
                           tooltip: 'Refresh',
-                          onPressed: access.busy ? null : access.restore,
+                          onPressed: access.busy ? null : access.refresh,
                           icon: const Icon(Icons.refresh),
                         ),
                       if (access.session != null)

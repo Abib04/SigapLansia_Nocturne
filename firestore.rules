@@ -10,12 +10,28 @@ service cloud.firestore {
         && user.posyandu_id == area
         && (user.role != "neighbor" || user.verification_status == "verified");
     }
-    match /elders/{elderId} {
-      allow get: if request.auth != null && resource.data.active
-        && activeMember(resource.data.posyandu_id)
+    function linked(elder) {
+      return request.auth != null && elder.active == true && activeMember(elder.posyandu_id)
         && (request.auth.token.role == "cadre"
-          || (request.auth.token.role == "family" && resource.data.assigned_caregiver_uid == request.auth.uid)
-          || (request.auth.token.role == "neighbor" && resource.data.assigned_volunteer_uid == request.auth.uid));
+          || (request.auth.token.role == "family" && elder.assigned_caregiver_uid == request.auth.uid)
+          || (request.auth.token.role == "neighbor" && elder.assigned_volunteer_uid == request.auth.uid));
+    }
+    function elderData(id) {
+      return get(/databases/$(database)/documents/elders/$(id)).data;
+    }
+    match /elders/{elderId} {
+      allow get: if linked(resource.data);
+      match /emergency_cards/current {
+        allow get: if linked(elderData(elderId));
+      }
+    }
+    match /daily_checks/{id} {
+      allow get: if request.auth != null && linked(elderData(resource.data.elder_id))
+        && resource.data.posyandu_id == elderData(resource.data.elder_id).posyandu_id;
+    }
+    match /alerts/{id} {
+      allow get: if request.auth != null && request.auth.token.role == "cadre"
+        && activeMember(resource.data.posyandu_id);
     }
   }
 }

@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sigaplansia/src/access/access_app.dart';
 import 'package:sigaplansia/src/access/session.dart';
+import 'package:sigaplansia/src/daily/outbox.dart';
+import 'support/check_storage.dart';
 
 class FakeGateway implements AccessGateway {
   bool signedIn = false, active = false, verified = true, missing = false;
@@ -32,6 +34,7 @@ class FakeGateway implements AccessGateway {
     if (action == 'registerCaregiver') writes.add(data);
     return {
       'profile': {
+        'uid': 'demo1',
         'name': 'Ratna',
         'phone': '+628111000001',
         'role': role,
@@ -63,7 +66,10 @@ Future<void> start(WidgetTester tester, FakeGateway gateway) async {
   addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [gatewayProvider.overrideWithValue(gateway)],
+      overrides: [
+        gatewayProvider.overrideWithValue(gateway),
+        checkStorageProvider.overrideWithValue(MemoryChecks()),
+      ],
       child: const AccessApp(),
     ),
   );

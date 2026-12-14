@@ -3,20 +3,23 @@ import { FieldValue, GeoPoint, Timestamp, Transaction, getFirestore } from "fire
 import { CallableRequest, HttpsError, onCall } from "firebase-functions/v2/https";
 import { area, caregiverFields, elderFields, field, requireDemo, roles } from "../domain";
 
-type Request = CallableRequest<Record<string, unknown>>;
+import { demoMode, readQueue } from "../engines/missedCheckEngine";
+import { jakartaDateKey, readHistories } from "../engines/sevenDaySummary";
+
+export type Request = CallableRequest<Record<string, unknown>>;
 const db = getFirestore();
 const users = db.collection("users");
 const elders = db.collection("elders");
 const denied = () => new HttpsError("permission-denied", "Account unavailable. Please contact your Kader.");
 const duplicate = () => new HttpsError("already-exists", "Number already registered. Check existing family links.");
 
-function documentId(value: unknown) {
+export function documentId(value: unknown) {
   const id = field(value, "record ID", 128);
   if (!/^[a-zA-Z0-9_-]+$/.test(id)) throw new HttpsError("invalid-argument", "Invalid record ID.");
   return id;
 }
 
-async function member(tx: Transaction, request: Request) {
+export async function member(tx: Transaction, request: Request) {
   requireDemo();
   if (!request.auth) throw new HttpsError("unauthenticated", "Please sign in.");
   const {uid, token} = request.auth;
@@ -32,7 +35,7 @@ async function member(tx: Transaction, request: Request) {
   return {ref, uid, data, active};
 }
 
-async function cadre(tx: Transaction, request: Request) {
+export async function cadre(tx: Transaction, request: Request) {
   const actor = await member(tx, request);
   if (!actor.active || actor.data.role !== "cadre") throw denied();
   return actor.uid;
@@ -42,7 +45,7 @@ export const getSession = onCall((request: Request) => db.runTransaction(async t
   const {data, active, uid} = await member(tx, request);
   const {name, role, phone} = data;
   const verified = data.verification_status === "verified";
-  const profile = {name, role, phone, active, verified};
+  const profile = {uid, name, role, phone, active, verified};
   if (!active || role === "nurse_simulated" || (role === "neighbor" && !verified)) {
     return {profile, elders: [], families: []};
   }
@@ -50,9 +53,12 @@ export const getSession = onCall((request: Request) => db.runTransaction(async t
   if (role !== "cadre") {
     query = query.where(role === "family" ? "assigned_caregiver_uid" : "assigned_volunteer_uid", "==", uid);
   }
-  const rows = (await tx.get(query)).docs.map(doc => {
+  const today = jakartaDateKey();
+  const seniors = (await tx.get(query)).docs;
+  const histories = await readHistories(db, tx, seniors.map(doc => doc.id), today);
+  const rows = seniors.map(doc => {
     const item = doc.data();
-    const basic = {id: doc.id, full_name: item.full_name, age: item.age, address: item.address,
+    const basic = {id: doc.id, history: histories.get(doc.id) ?? [], full_name: item.full_name, age: item.age, address: item.address,
       latitude: item.lat_lng?.latitude ?? null, longitude: item.lat_lng?.longitude ?? null,
       lives_alone: item.lives_alone};
     return role !== "cadre" ? basic : {...basic, gender: item.gender,
@@ -62,7 +68,12 @@ export const getSession = onCall((request: Request) => db.runTransaction(async t
     (await tx.get(users.where("posyandu_id", "==", area).where("role", "==", "family"))).docs
       .filter(doc => ["pending_activation", "active"].includes(doc.get("account_status")))
       .map(doc => ({uid: doc.id, name: doc.get("name"), phone: doc.get("phone")}));
-  return {profile, elders: rows, families};
+  if (role === "cadre") {
+    const alerts = await readQueue(db, tx, new Set(rows.map(row => row.id)));
+    return {profile, elders: rows, families, today, alerts, allow_demo: demoMode()};
+  }
+  const reminder = await tx.get(db.doc("demo_notifications/reminder_" + uid + "_" + today));
+  return {profile, elders: rows, families, today, reminder: reminder.exists};
 }));
 
 export const activateMyAccount = onCall((request: Request) => db.runTransaction(async tx => {
@@ -76,7 +87,7 @@ export const activateMyAccount = onCall((request: Request) => db.runTransaction(
   return {active: true};
 }));
 
-async function areaElder(tx: Transaction, id: string) {
+export async function areaElder(tx: Transaction, id: string) {
   const doc = await tx.get(elders.doc(documentId(id)));
   if (!doc.exists || doc.get("active") !== true || doc.get("posyandu_id") !== area) throw denied();
   return doc;

@@ -1,18 +1,135 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../daily/check_panel.dart';
+import '../daily/outbox.dart';
+import '../daily/overview.dart';
+import '../domain/care.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../theme/app_theme.dart';
 import 'registration.dart';
 import 'session.dart';
 
-class Dashboard extends StatefulWidget {
+class Dashboard extends ConsumerStatefulWidget {
   const Dashboard({super.key, required this.access});
   final AccessController access;
   @override
-  State<Dashboard> createState() => _DashboardState();
+  ConsumerState<Dashboard> createState() => _DashboardState();
 }
 
-class _DashboardState extends State<Dashboard> {
-  String search = '';
+class _DashboardState extends ConsumerState<Dashboard>
+    with WidgetsBindingObserver {
+  DailyOutbox? outbox;
+  String? checkingId;
+  Data? get checking => widget.access.session?.elders
+      .where((row) => row['id'] == checkingId)
+      .firstOrNull;
+  DailyPage? page;
+  bool showQueue = false;
+
+  Timer? tick;
+  String day = jakartaDateKey(DateTime.now());
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    configure();
+  }
+
+  @override
+  void didUpdateWidget(covariant Dashboard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if ((outbox != null && widget.access.session != outbox!.session) ||
+        (outbox == null &&
+            widget.access.session?.role == AccountRole.neighbor &&
+            widget.access.session?.waiting == false)) {
+      if (widget.access.session?.waiting == true) checkingId = null;
+      configure();
+    }
+  }
+
+  void configure() {
+    tick?.cancel();
+    outbox?.dispose();
+    outbox = null;
+    final session = widget.access.session!;
+    if (!session.waiting &&
+        [AccountRole.family, AccountRole.neighbor].contains(session.role)) {
+      final pending = DailyOutbox(
+        session,
+        widget.access.gateway,
+        ref.read(checkStorageProvider),
+        onAccessChanged: () {
+          // The denial may cover an assignment or the entire account.
+          unawaited(
+            widget.access.refreshWhenIdle(
+              () => mounted && widget.access.session == session,
+            ),
+          );
+        },
+      );
+      outbox = pending;
+      pending.addListener(changed);
+      unawaited(pending.start());
+    }
+    tick = Timer.periodic(const Duration(seconds: 20), (timer) {
+      retry();
+      if (showQueue || timer.tick % 3 == 0) refreshHome();
+    });
+  }
+
+  void changed() {
+    if (mounted) setState(() {});
+  }
+
+  void retry() {
+    if (!mounted || widget.access.busy || widget.access.session == null) return;
+    final now = jakartaDateKey(DateTime.now());
+    if (now != day) setState(() => day = now);
+    final pending = outbox;
+    if (pending != null) unawaited(pending.retry());
+  }
+
+  void refreshHome() {
+    unawaited(
+      widget.access.refreshWhenIdle(
+        () =>
+            mounted &&
+            mode == null &&
+            (outbox == null ||
+                (outbox!.ready && !outbox!.busy && outbox!.pendingCount == 0)),
+      ),
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      retry();
+      refreshHome();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    tick?.cancel();
+    outbox?.dispose();
+    search.dispose();
+    super.dispose();
+  }
+
+  void navigate({Data? senior, DailyPage? next, bool queue = false}) {
+    setState(() {
+      checkingId = senior?['id'] as String?;
+      page = next;
+      showQueue = queue;
+    });
+    Scrollable.maybeOf(context)?.position.jumpTo(0);
+  }
+
+  final search = TextEditingController();
   String? saved;
   EditMode? mode;
   Data? editing;
@@ -31,7 +148,7 @@ class _DashboardState extends State<Dashboard> {
     if (mounted) {
       setState(() {
         mode = null;
-        search = '';
+        search.clear();
         saved = switch (action) {
           'registerCaregiver' =>
             'Registered. The Caregiver can now sign in and confirm their profile.',
@@ -50,6 +167,47 @@ class _DashboardState extends State<Dashboard> {
     final type = Theme.of(context).textTheme;
     final cadre = session.role == AccountRole.cadre;
     final nurse = session.role == AccountRole.nurse;
+    if (showQueue && cadre) {
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped) navigate();
+        },
+        child: MissedCheckQueueScreen(
+          access: widget.access,
+          close: () => navigate(),
+        ),
+      );
+    }
+    if (checkingId != null && page != null && outbox != null) {
+      final senior = checking;
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped) navigate();
+        },
+        child: senior == null
+            ? Column(
+                children: [
+                  const Text(
+                    'Access changed. This senior is no longer available.',
+                  ),
+                  TextButton.icon(
+                    onPressed: () => navigate(),
+                    icon: const Icon(Icons.arrow_back),
+                    label: const Text('My seniors'),
+                  ),
+                ],
+              )
+            : CheckPanel(
+                key: ValueKey(checkingId),
+                senior: senior,
+                outbox: outbox!,
+                initial: page!,
+                onClose: () => navigate(),
+              ),
+      );
+    }
     if (cadre && mode != null) {
       return Registration(
         session: session,
@@ -62,10 +220,23 @@ class _DashboardState extends State<Dashboard> {
     final rows = session.elders
         .where(
           (item) => (item['full_name'] as String).toLowerCase().contains(
-            search.toLowerCase().trim(),
+            search.text.toLowerCase().trim(),
           ),
         )
         .toList();
+    if (outbox != null) {
+      rows.sort((first, second) {
+        int rank(Data senior) => savedCheck(senior, day) != null
+            ? 2
+            : outbox!.pending(senior['id'], day) != null
+            ? 1
+            : 0;
+        final order = rank(first).compareTo(rank(second));
+        return order != 0
+            ? order
+            : (first['full_name'] as String).compareTo(second['full_name']);
+      });
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -124,6 +295,20 @@ class _DashboardState extends State<Dashboard> {
                 'Verification pending. Ask your Kader to verify you before accepting a senior assignment.',
           )
         else ...[
+          if (outbox != null) ...[
+            if (session.reminder &&
+                rows.any((row) => savedCheck(row, day) == null))
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: Text('Morning reminder · A daily check is due.'),
+              ),
+            SyncNotice(outbox!),
+            if (!outbox!.ready && outbox!.issue == null)
+              const LinearProgressIndicator(),
+          ],
+          if (cadre)
+            CadreOverview(session: session, open: () => navigate(queue: true)),
+          const SizedBox(height: 12),
           if (cadre) ...[
             FilledButton.icon(
               onPressed: () => edit(EditMode.senior),
@@ -149,11 +334,12 @@ class _DashboardState extends State<Dashboard> {
           const SizedBox(height: 12),
           if (cadre && session.elders.isNotEmpty) ...[
             TextField(
+              controller: search,
               decoration: const InputDecoration(
                 prefixIcon: Icon(Icons.search),
                 labelText: 'Search by name',
               ),
-              onChanged: (value) => setState(() => search = value),
+              onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 12),
           ],
@@ -170,6 +356,9 @@ class _DashboardState extends State<Dashboard> {
               padding: const EdgeInsets.only(bottom: 12),
               child: _SeniorCard(
                 elder: elder,
+                day: day,
+                outbox: outbox,
+                onOpen: (next) => navigate(senior: elder, next: next),
                 onEdit: cadre ? () => edit(EditMode.senior, elder) : null,
               ),
             ),
@@ -198,7 +387,16 @@ class _Empty extends StatelessWidget {
 }
 
 class _SeniorCard extends StatelessWidget {
-  const _SeniorCard({required this.elder, this.onEdit});
+  const _SeniorCard({
+    required this.elder,
+    required this.day,
+    required this.outbox,
+    required this.onOpen,
+    this.onEdit,
+  });
+  final DailyOutbox? outbox;
+  final String day;
+  final ValueChanged<DailyPage> onOpen;
   final Data elder;
   final VoidCallback? onEdit;
 
@@ -228,6 +426,9 @@ class _SeniorCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final type = Theme.of(context).textTheme;
+    final record = savedCheck(elder, day);
+    final waiting = outbox?.pending(elder['id'], day) != null;
+    final exists = record != null || waiting;
     return Card(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
@@ -265,9 +466,38 @@ class _SeniorCard extends StatelessWidget {
                 elder['family_linked'] ? 'Family linked' : 'No family linked',
                 style: type.labelLarge,
               ),
+            const SizedBox(height: 12),
+            StatusLabel(
+              waiting ? 'Waiting to sync' : checkStatus(record),
+              warning:
+                  waiting ||
+                  record == null ||
+                  record['flag_level'] == 'attention',
+            ),
+            if (outbox != null) ...[
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: outbox!.ready
+                      ? () => onOpen(exists ? DailyPage.result : DailyPage.form)
+                      : null,
+                  icon: Icon(
+                    exists ? Icons.fact_check_outlined : Icons.add_task_rounded,
+                  ),
+                  label: Text(exists ? "View today's check" : 'Daily Check'),
+                ),
+              ),
+            ],
             Wrap(
               spacing: 8,
               children: [
+                if (outbox != null)
+                  TextButton.icon(
+                    onPressed: () => onOpen(DailyPage.history),
+                    icon: const Icon(Icons.history),
+                    label: const Text('7-day history'),
+                  ),
                 if (elder['latitude'] != null && elder['longitude'] != null)
                   TextButton.icon(
                     onPressed: () => openMap(context),
