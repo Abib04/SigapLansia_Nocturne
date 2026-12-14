@@ -64,7 +64,7 @@ class SectionCard extends StatelessWidget {
 class BackLink extends StatelessWidget {
   const BackLink(this.label, this.close, {super.key});
   final String label;
-  final VoidCallback close;
+  final VoidCallback? close;
   @override
   Widget build(BuildContext context) => Align(
     alignment: Alignment.centerLeft,
@@ -82,7 +82,9 @@ class SymptomFields extends StatelessWidget {
     required this.category,
     required this.choose,
     required this.onset,
+    this.enabled = true,
   });
+  final bool enabled;
   final String? category;
   final ValueChanged<String> choose;
   final TextEditingController onset;
@@ -104,13 +106,14 @@ class SymptomFields extends StatelessWidget {
               label: Text(entry.value),
               selected: category == entry.key,
               showCheckmark: false,
-              onSelected: (_) => choose(entry.key),
+              onSelected: enabled ? (_) => choose(entry.key) : null,
             ),
         ],
       ),
       const SizedBox(height: 12),
       TextField(
         controller: onset,
+        enabled: enabled,
         maxLength: 80,
         decoration: const InputDecoration(
           labelText: 'When did it start?',
@@ -127,13 +130,16 @@ class FactualNote extends StatelessWidget {
     this.label, {
     super.key,
     this.optional = false,
+    this.enabled = true,
   });
   final TextEditingController control;
   final String label;
   final bool optional;
+  final bool enabled;
   @override
   Widget build(BuildContext context) => TextField(
     controller: control,
+    enabled: enabled,
     minLines: 3,
     maxLines: 6,
     maxLength: 400,

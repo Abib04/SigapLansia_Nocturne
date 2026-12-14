@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sigaplansia/src/access/session.dart';
@@ -9,6 +10,10 @@ class _Cases extends FakeGateway {
     role = user;
   }
   bool fail = false;
+  Completer<void>? pendingSave;
+  int saveRequests = 0;
+  bool assigned = true;
+  String? address;
   final reportIds = <String>[];
   final Data alert = {
     'id': 'missed',
@@ -52,9 +57,15 @@ class _Cases extends FakeGateway {
   @override
   Future<Data> call(String action, [Data data = const {}]) async {
     if (action == 'getSession') {
+      if (fail) throw TimeoutException('Session refresh unavailable');
+      final session = await super.call(action, data);
+      final senior = (session['elders'] as List).single as Data;
       return {
-        ...await super.call(action, data),
-        'alerts': [alert],
+        ...session,
+        'elders': [
+          if (assigned) {...senior, if (address != null) 'address': address},
+        ],
+        'alerts': [if (assigned) alert],
         'complaints': [if (report != null) report],
       };
     }
@@ -68,6 +79,8 @@ class _Cases extends FakeGateway {
         'acknowledged_ms': (alert['triggered_ms'] as int) + 120000,
       });
     } else if (action == 'resolveMissedAlert') {
+      saveRequests++;
+      if (pendingSave != null) await pendingSave!.future;
       final outcome = data['outcome'];
       alert['attempts'].add({
         'actor_name': 'Test Kader',
@@ -269,6 +282,110 @@ void main() {
       expect(g.alert['status'], 'emergency_triggered');
     },
   );
+
+  testWidgets(
+    'Pending follow-up keeps both help shortcuts available without a second write',
+    (t) async {
+      final g = _Cases()..pendingSave = Completer<void>();
+      await _claim(t, g);
+      await tap(t, 'Phone call');
+      await fill(t, 'Observation notes', 'No response on this attempt.');
+
+      // The progress indicator animates until the server responds.
+      Future<void> press(String label) async {
+        final button = find.text(label).last;
+        await t.ensureVisible(button);
+        await t.tap(button);
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 500));
+      }
+
+      await press('Unable to reach · Log attempt');
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(
+        t
+            .widget<OutlinedButton>(
+              find.widgetWithText(
+                OutlinedButton,
+                'Unable to reach · Log attempt',
+              ),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(g.saveRequests, 1);
+      await press('Emergency help');
+      expect(find.text('Open dialer · PSC 119'), findsOneWidget);
+      await press('Back to alert');
+      await press('Emergency help · View only');
+      expect(find.text('Open dialer · PSC 119'), findsOneWidget);
+      expect(find.text('Seven-day card'), findsOneWidget);
+      expect(g.saveRequests, 1);
+      g.pendingSave!.complete();
+      await t.pumpAndSettle();
+      expect(find.text('Seven-day card'), findsOneWidget);
+      await tap(t, 'Back to alert');
+      expect(g.alert['status'], 'acknowledged');
+      expect(g.alert['attempts'], hasLength(1));
+      expect(find.text('Emergency help · Record outcome'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Open emergency panel follows the current Kader assignment', (
+    t,
+  ) async {
+    final g = _Cases();
+    await _open(t, g);
+    await tap(t, 'Emergency help');
+    Finder inPanel(String text) => find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.text(text),
+    );
+    expect(inPanel('Gedongkiwo'), findsOneWidget);
+    g.address = 'Updated test address';
+    await t.pump(const Duration(seconds: 21));
+    await t.pumpAndSettle();
+    expect(inPanel('Updated test address'), findsOneWidget);
+    expect(inPanel('Gedongkiwo'), findsNothing);
+    // A timeout alone must not discard an authorized card.
+    g.fail = true;
+    await t.pump(const Duration(seconds: 21));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Refresh unavailable'), findsOneWidget);
+    expect(inPanel('Updated test address'), findsOneWidget);
+    expect(inPanel('Seven-day card'), findsOneWidget);
+    g.fail = false;
+    g.assigned = false;
+    await t.pump(const Duration(seconds: 21));
+    await t.pumpAndSettle();
+    for (final label in [
+      'Siti Aminah',
+      'Updated test address',
+      'Call',
+      'Seven-day card',
+    ]) {
+      expect(find.text(label), findsNothing);
+    }
+    expect(inPanel('Open dialer · PSC 119'), findsOneWidget);
+    await tap(t, 'Back to alert');
+    expect(find.text('Return to alerts'), findsOneWidget);
+  });
+
+  testWidgets('Blocked Kader loses the emergency panel and protected route', (
+    t,
+  ) async {
+    final g = _Cases();
+    await _open(t, g);
+    await tap(t, 'Emergency help');
+    expect(find.text('Seven-day card'), findsOneWidget);
+    g.missing = true;
+    await t.pump(const Duration(seconds: 21));
+    await t.pumpAndSettle();
+    expect(find.text('Account help'), findsOneWidget);
+    expect(find.text('Siti Aminah'), findsNothing);
+    expect(find.text('Seven-day card'), findsNothing);
+    expect(find.byType(BottomSheet), findsNothing);
+  });
 
   testWidgets(
     'Caregiver draft survives failed delivery, reopening and same-ID retry',

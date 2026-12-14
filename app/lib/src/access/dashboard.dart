@@ -191,23 +191,10 @@ class _DashboardState extends ConsumerState<Dashboard>
   @override
   Widget build(BuildContext context) {
     final session = widget.access.session!;
-    final type = Theme.of(context).textTheme;
-    final cadre = session.role == AccountRole.cadre;
-    final nurse = session.role == AccountRole.nurse;
-    if (reports && !nurse && !session.waiting) {
-      return ReportHub(
-        access: widget.access,
-        storage: ref.read(checkStorageProvider),
-        initialId: reportId,
-        forSenior: reportFor,
-        checkDate: checkDate,
-        close: () {
-          setState(() => reports = false);
-          scrollHome(context);
-        },
-      );
-    }
-    if (showQueue && cadre && alertId != null) {
+    if (!reports &&
+        showQueue &&
+        session.role == AccountRole.cadre &&
+        alertId != null) {
       final alert = session.alerts
           .where((entry) => entry['id'] == alertId)
           .firstOrNull;
@@ -227,6 +214,29 @@ class _DashboardState extends ConsumerState<Dashboard>
                 close: () => selectAlert(null),
                 openReport: (id) => openReports(id: id),
               ),
+      );
+    }
+    return AbsorbPointer(
+      absorbing: widget.access.busy,
+      child: _content(context, session),
+    );
+  }
+
+  Widget _content(BuildContext context, AccessSession session) {
+    final type = Theme.of(context).textTheme;
+    final cadre = session.role == AccountRole.cadre;
+    final nurse = session.role == AccountRole.nurse;
+    if (reports && !nurse && !session.waiting) {
+      return ReportHub(
+        access: widget.access,
+        storage: ref.read(checkStorageProvider),
+        initialId: reportId,
+        forSenior: reportFor,
+        checkDate: checkDate,
+        close: () {
+          setState(() => reports = false);
+          scrollHome(context);
+        },
       );
     }
     if (showQueue && cadre) {

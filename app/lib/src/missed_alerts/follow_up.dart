@@ -107,8 +107,28 @@ class AlertContacts extends StatelessWidget {
   }
 }
 
-Future<void> _emergency(BuildContext context, Data senior) {
-  final today = jakartaDateKey(DateTime.now());
+Future<void> _emergency(
+  BuildContext context,
+  AccessController access,
+  String alertId,
+  String elderId,
+) {
+  // The modal lives on a separate route. Keep IDs, never a snapshot of the senior.
+  final uid = access.session?.uid;
+  Data? currentSenior() {
+    final session = access.session;
+    if (session == null ||
+        session.uid != uid ||
+        !session.active ||
+        session.role != AccountRole.cadre) {
+      return null;
+    }
+    final hasAlert = session.alerts.any(
+      (row) => row['id'] == alertId && row['elder_id'] == elderId,
+    );
+    return hasAlert ? session.elder(elderId) : null;
+  }
+
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -122,37 +142,48 @@ Future<void> _emergency(BuildContext context, Data senior) {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(
-                child: ListView(
-                  children: [
-                    Text(
-                      'Emergency help',
-                      style: Theme.of(sheet).textTheme.headlineMedium,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      senior['full_name'],
-                      style: Theme.of(sheet).textTheme.titleLarge,
-                    ),
-                    Text(senior['address']),
-                    AlertContacts(senior),
-                    if (senior['contact_phone'] == null)
-                      const Text('No active Caregiver number available.'),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Seven-day card',
-                      style: Theme.of(sheet).textTheme.titleLarge,
-                    ),
-                    const Text(
-                      'Last loaded observations · WIB. No live connection required to view this card.',
-                    ),
-                    const SizedBox(height: 12),
-                    for (final day in daysEnding(today))
-                      RecordCard(
-                        day: day,
-                        record: savedCheck(senior, day),
-                        waiting: false,
-                      ),
-                  ],
+                child: ListenableBuilder(
+                  listenable: access,
+                  builder: (context, _) {
+                    final senior = currentSenior();
+                    final today = jakartaDateKey(DateTime.now());
+                    return ListView(
+                      children: [
+                        Text(
+                          'Emergency help',
+                          style: Theme.of(sheet).textTheme.headlineMedium,
+                        ),
+                        const SizedBox(height: 12),
+                        if (senior == null)
+                          const Text('Senior details are no longer available.')
+                        else ...[
+                          Text(
+                            senior['full_name'],
+                            style: Theme.of(sheet).textTheme.titleLarge,
+                          ),
+                          Text(senior['address']),
+                          AlertContacts(senior),
+                          if (senior['contact_phone'] == null)
+                            const Text('No active Caregiver number available.'),
+                          const SizedBox(height: 12),
+                          Text(
+                            'Seven-day card',
+                            style: Theme.of(sheet).textTheme.titleLarge,
+                          ),
+                          const Text(
+                            'Last loaded observations · WIB. No live connection required to view this card.',
+                          ),
+                          const SizedBox(height: 12),
+                          for (final day in daysEnding(today))
+                            RecordCard(
+                              day: day,
+                              record: savedCheck(senior, day),
+                              waiting: false,
+                            ),
+                        ],
+                      ],
+                    );
+                  },
                 ),
               ),
               const SizedBox(height: 8),
@@ -216,6 +247,7 @@ class _FollowUpState extends State<MissedCheckFollowUpSheet> {
   }
 
   Future<void> claim() async {
+    if (widget.access.busy) return;
     final result = await widget.access.perform('acknowledgeMissedAlert', {
       'alert_id': widget.alert['id'],
     });
@@ -235,6 +267,7 @@ class _FollowUpState extends State<MissedCheckFollowUpSheet> {
   }
 
   Future<void> submit(String outcome) async {
+    if (widget.access.busy) return;
     if (method == null || notes.text.trim().runes.length < 10) {
       feedback(
         'Choose a method and enter at least 10 characters.',
@@ -285,6 +318,9 @@ class _FollowUpState extends State<MissedCheckFollowUpSheet> {
   Widget build(BuildContext context) {
     final type = Theme.of(context).textTheme;
     final alert = widget.alert, senior = widget.senior;
+    final busy = widget.access.busy;
+    void help() =>
+        _emergency(context, widget.access, alert['id'], senior['id']);
     final owned =
         alert['status'] == 'acknowledged' &&
         alert['acknowledged_by_uid'] == widget.access.session!.uid;
@@ -295,7 +331,7 @@ class _FollowUpState extends State<MissedCheckFollowUpSheet> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        BackLink('Back to alerts', widget.close),
+        BackLink('Back to alerts', busy ? null : widget.close),
         Text('Missed-check detail', style: type.headlineMedium),
         const SizedBox(height: 12),
         SectionCard([
@@ -322,21 +358,23 @@ class _FollowUpState extends State<MissedCheckFollowUpSheet> {
           AlertAudit(alert),
         ]),
         OutlinedButton.icon(
-          onPressed: () => _emergency(context, senior),
+          onPressed: help,
           icon: const Icon(Icons.phone_outlined),
           label: const Text('Emergency help'),
         ),
         const SizedBox(height: 8),
         if (alert['status'] == 'open')
           FilledButton(
-            onPressed: claim,
+            onPressed: busy ? null : claim,
             child: const Text('Acknowledge & Follow Up'),
           ),
         if (alert['status'] == 'acknowledged' && !owned)
           Text('Already claimed by Cadre ${alert['acknowledged_by_name']}'),
         if (alert['escalated_complaint_id'] != null)
           FilledButton(
-            onPressed: () => widget.openReport(alert['escalated_complaint_id']),
+            onPressed: busy
+                ? null
+                : () => widget.openReport(alert['escalated_complaint_id']),
             child: const Text('View linked complaint'),
           ),
         if (!owned || !failed) Notice(message, failure: failed),
@@ -364,16 +402,18 @@ class _FollowUpState extends State<MissedCheckFollowUpSheet> {
                       ? AppColors.primaryContainer
                       : null,
                 ),
-                onPressed: () => setState(() => method = entry.key),
+                onPressed: busy
+                    ? null
+                    : () => setState(() => method = entry.key),
                 child: Text(
                   method == entry.key ? '✓  ${entry.value}' : entry.value,
                 ),
               ),
             ),
           const SizedBox(height: 8),
-          FactualNote(notes, 'Observation notes'),
+          FactualNote(notes, 'Observation notes', enabled: !busy),
           OutlinedButton(
-            onPressed: () => submit('unreachable'),
+            onPressed: busy ? null : () => submit('unreachable'),
             child: const Text('Unable to reach · Log attempt'),
           ),
           const SizedBox(height: 16),
@@ -384,7 +424,7 @@ class _FollowUpState extends State<MissedCheckFollowUpSheet> {
           const SizedBox(height: 12),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: AppColors.success),
-            onPressed: () => submit('resolved_safe'),
+            onPressed: busy ? null : () => submit('resolved_safe'),
             child: const Text('Condition safe · Mark resolved'),
           ),
           const SizedBox(height: 12),
@@ -393,7 +433,7 @@ class _FollowUpState extends State<MissedCheckFollowUpSheet> {
               foregroundColor: AppColors.warning,
               backgroundColor: AppColors.warningLight,
             ),
-            onPressed: () => setState(() => escalate = !escalate),
+            onPressed: busy ? null : () => setState(() => escalate = !escalate),
             child: Text(
               escalate ? 'Cancel escalation' : 'Escalate to complaint queue',
             ),
@@ -401,12 +441,13 @@ class _FollowUpState extends State<MissedCheckFollowUpSheet> {
           if (escalate) ...[
             const SizedBox(height: 12),
             SymptomFields(
+              enabled: !busy,
               category: category,
               choose: (v) => setState(() => category = v),
               onset: onset,
             ),
             FilledButton(
-              onPressed: () => submit('escalated_to_complaint'),
+              onPressed: busy ? null : () => submit('escalated_to_complaint'),
               child: const Text('Create linked complaint'),
             ),
           ],
@@ -414,11 +455,17 @@ class _FollowUpState extends State<MissedCheckFollowUpSheet> {
           FilledButton.icon(
             style: FilledButton.styleFrom(backgroundColor: AppColors.error),
             icon: const Icon(Icons.emergency_outlined),
-            label: const Text('Emergency help · Record outcome'),
-            onPressed: () {
-              _emergency(context, senior);
-              submit('emergency_triggered');
-            },
+            label: Text(
+              busy
+                  ? 'Emergency help · View only'
+                  : 'Emergency help · Record outcome',
+            ),
+            onPressed: busy
+                ? help
+                : () {
+                    help();
+                    submit('emergency_triggered');
+                  },
           ),
           if (failed) Notice(message, failure: true),
         ],

@@ -153,7 +153,8 @@ class AccessPage extends StatelessWidget {
                 if (access.busy) const LinearProgressIndicator(),
                 Expanded(
                   child: AbsorbPointer(
-                    absorbing: access.busy,
+                    // Dashboard locks individual screens so help stays reachable.
+                    absorbing: access.busy && child is! Dashboard,
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
                       child: Column(
