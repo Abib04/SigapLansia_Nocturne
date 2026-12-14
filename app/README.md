@@ -1,6 +1,6 @@
 # SigapLansia Flutter app
 
-For Stage 1, open the [local Firebase guide](../docs/FIREBASE_LOCAL.md).
+For Stages 1–3, open the [local Firebase guide](../docs/FIREBASE_LOCAL.md).
 The [emulator entry point](lib/main_emulator.dart) uses real local Auth,
 Functions and Firestore emulators. It is separate from the account picker.
 
@@ -44,4 +44,10 @@ do not establish a successful APK build or cloud synchronization.
 
 The four local enum values are implementation details. Family and neighbor
 share the Caregiver experience. Kader registration runs in the emulator entry
-point. Alerts, referral handling and emergency workflows remain pending.
+point. The [daily module](lib/src/daily/) adds a per-account sync queue,
+seven-day history, Kader metrics and simulated alerts to that entry point.
+The [follow-up screen](lib/src/missed_alerts/follow_up.dart) shows ownership,
+attempts, outcomes and the currently loaded seven days of observations.
+[Reports](lib/src/complaints/reports.dart) supports drafts, submission, tracking,
+Kader follow-up and direct closure. The referral workflow and a persistent
+offline emergency card remain scheduled for Stage 4.

@@ -10,7 +10,10 @@ Team Nocturne · STACK 2026 · Dates use Asia/Jakarta (WIB).
 | 10 Dec 2026 | Local Android baseline | [Demo setup](../app/README.md), [repository](../app/lib/src/data/care_repository.dart), [tests](../app/test/) | Local work; no same-day commit recorded. |
 | 11 Dec 2026 | Product decisions and 15-page workflow | F1, F6 and F7 in the [PRD](prd.md); source: team workflow PDF dated 11 Dec | Design work; no same-day commit recorded. |
 | 12 Dec 2026 | Stitch review and documentation alignment | [Screen map](design_system.md), [authorization contract](architecture.md), [review checklist](judging_checklist.md) | Local only. The team deferred the first commit and push to the Stage 1 handoff. |
-| 13 Dec 2026 | Stage 1 continuation · F1, F7 | [Emulator setup](FIREBASE_LOCAL.md), [Flutter access](../app/lib/src/access/), [Functions tests](../functions/test/) | Local work. No commit or push. |
+| 13 Dec 2026 | Stage 1 continuation · F1, F7 | [Emulator setup](FIREBASE_LOCAL.md), [Flutter access](../app/lib/src/access/), [Functions tests](../functions/test/) | Published 13 Dec WIB on main · [758fc45](https://github.com/Abib04/SigapLansia_Nocturne/commit/758fc454cde47c678bb3b2e1ca20c02de41f7c98) |
+| 13 Dec 2026 | Stage 2 · F2, F3A, F8 | [Daily module](../app/lib/src/daily/), [emulator checks](../functions/test/daily.integration.cjs) | Local work. Review and push pending. |
+| 14 Dec 2026 | Stage 1–2 fixes · F1, F2, F7 | [Flutter regression cases](../app/test/session_regression_test.dart) | Local work. Review and push pending. |
+| 14 Dec 2026 | Stage 3 · F3 and direct F4 workflow | [Rehearsal guide](FIREBASE_LOCAL.md) · [Case integration suite](../functions/test/cases.integration.cjs) | Implemented locally. Team review and publication pending. |
 
 The first local Git inspection on 12 December found no commits on `main`.
 These work dates explain the baseline; they do not assert retrospective Git
@@ -96,7 +99,7 @@ from product decisions to screens, data access, tests and daily delivery.
 - Matched [PRD](prd.md), [architecture](architecture.md) and [design](design_system.md) to the agreed workflow. Updated [team guidance](agents.md), [judging checklist](judging_checklist.md), [root](../README.md) and [app](../app/README.md) guides and this log.
 - Compared the account matrix and baseline counts with [demo data](../app/lib/src/data/demo_data.dart) and the existing 14 test definitions. The 10 December results remain historical. This documentation change does not implement or certify any Flutter or Firebase feature.
 - Documentation checks: eight Markdown files, 67 local references, table columns, code fences, embedded index JSON and coverage of all 48 Stitch screen IDs passed after correcting a missing table column. Reviewed the Pocket Book to separate the event minimum from the team's daily push policy.
-- Added the [12–18 December rundown](RUNDOWN.md): feature work ends on 15 December, integration is on 16 December and testing is reserved for 17–18 December. This is a plan, not a feature delivery record.
+- Added the initial [12–18 December rundown](RUNDOWN.md). The 13 December schedule revision below supersedes the original integration and test dates.
 - Assistance: Codex reviewed the export and drafted the aligned documents. The team owns product decisions and final review.
 
 **Next:** verify the local build on a device, then integrate the remaining
@@ -153,8 +156,177 @@ open pending device evidence. Synced Daily Check and alerts are subsequent
 work. No real SMS, patient data, field validation or live referral was used.
 
 **Review and publication** · Codex assisted with implementation, tests and
-documentation. Team review is pending. No commit, push or publication.
-Proposed subject for handoff: `feat(access): register caregivers and gate synthetic senior records in Firebase emulators`.
+documentation. The team pushed [758fc45](https://github.com/Abib04/SigapLansia_Nocturne/commit/758fc454cde47c678bb3b2e1ca20c02de41f7c98) to `main` on 13 December 2026 WIB.
+The remote branch and local HEAD matched at handoff. The first commit included
+79 files across the local demo, Stage 1, tests and documentation.
+
+## 13 December 2026 · Stage 2 Daily Check and missed-check detection
+
+**Scope** · F2, F3A and the manual sweep in F8. Slices 2 and early 3 address
+functionality, reliability and the first part of Judge 1’s follow-up request.
+
+- The [Daily Check form](../app/lib/src/daily/check_panel.dart) records three
+  answers with no defaults. The result includes author, WIB time and sync
+  status. The complaint option opens an editable draft on this device.
+- The [outbox](../app/lib/src/daily/outbox.dart) persists by user, senior and
+  original WIB date. It retries after reopening, on resume, every 20 seconds
+  while open and by request. The [callable](../functions/src/callables/checks.ts)
+  checks current access, derives the flag and creates one immutable record.
+  A second author sees the original check. A late check leaves the alert open.
+- A [Firestore trigger](../functions/src/triggers/onDailyCheckWrite.ts) derives
+  the last check and seven-day card summary. The Kader dashboard separates
+  checked, missing and attention counts. Idle views refresh every minute.
+- The [local scheduler](../functions/src/jobs/schedule.ts) and Kader-only
+  [demo trigger](../functions/src/jobs/handlers.ts) use shared logic. The
+  [retry engine](../functions/src/engines/fcmRetryEngine.ts) enforces leases,
+  backoff, a three-attempt limit and expiry independent of alert status.
+
+### Observed results on the local Windows workspace
+
+| Check | Result |
+| --- | --- |
+| Flutter analysis and default suite | No analyzer findings. 28 tests passed, including two narrow-screen cases at 320 logical pixels with 130% text. The five-tap flow passed in widget tests. |
+| Functions build and unit suite | TypeScript compiled. 7 tests passed, including all eight answer combinations, midnight WIB and retry timing. |
+| Auth, Firestore and Functions | 3 access scenarios and 6 Stage 2 integration scenarios passed using fresh emulator data. An authorized family member and verified neighbor racing for the same senior produced one immutable record. |
+| Kader demo trigger | 15 of 18 checked. Two concurrent requests produced 2 P1 and 1 P2 in total. Repeating the trigger produced zero new alerts. |
+| Scheduled logic using test times | Tested 08:30 reminders, the 16:00 handler and five-minute retry selection. With one extra check before cutoff, only two P1 alerts were created. No 4th send, and expired alerts remained open. |
+| Chrome and FlutterFire | The [browser test](../app/test/emulator_browser.dart) used real browser storage, injected a connection failure, reopened the queue, synced a late check and confirmed seven days of history and three open alerts on return to the Kader account. |
+| Build variants | Web release and both ARM64 APK variants compiled from `lib/main_emulator.dart`. Use debug for local HTTP over USB. Release uses the development signing key and was checked for compilation only. |
+
+**Limits** · No live 16:00 WIB observation or deployed Cloud Scheduler.
+The emulator writes simulated notification receipts. No FCM delivery to a
+phone has been verified. Flutter detected Chrome and Windows only. Physical
+Android testing, real network interruption, cross-device sync and stopwatch
+testing remain open. The project requests Node 22. The emulator used the
+installed Node 24.11.1. [Steps to reproduce](FIREBASE_LOCAL.md).
+
+**Handoff** · Codex assisted with code, tests and notes. Team review and
+publication are pending. Next work covers Kader ownership, follow-up,
+resolution and complaint submission. Suggested commit subject for this
+increment is `feat(daily-check): sync caregiver checks and prioritize missed checks for Kader`.
+
+## 13 December 2026 · Schedule revision
+
+The team moved integration into Tuesday, 15 December to allow two full days
+for testing and fixes before Friday. Codex aligned the [rundown](RUNDOWN.md),
+[PRD](prd.md), [judging checklist](judging_checklist.md), [README](../README.md)
+and this log. These are delivery targets. Test results will be recorded when observed.
+
+## 14 December 2026 · Stage 1–2 regression fixes
+
+**Scope** · F1, F2 and the directory in F7. The first four additional widget
+scenarios reproduced failures in access handling, registration, form state
+and search. An overlapping refresh also restored an assignment after a denial.
+
+- [Daily outbox](../app/lib/src/daily/outbox.dart) removes the denied assignment
+  from view before storage cleanup and requests an account check. Other queued
+  observations remain separate. [Session state](../app/lib/src/access/session.dart)
+  ignores older directory responses after a check or denial. A blocked account
+  still leaves the protected screen.
+- [Refresh](../app/lib/src/access/access_app.dart) keeps the active page mounted
+  while loading. [Daily Check](../app/lib/src/daily/check_panel.dart) retains
+  answers for the same assignment and shows the original record if another
+  device has submitted it. Unsaved form choices are held in memory only.
+- [Dashboard](../app/lib/src/access/dashboard.dart) uses the current assignment
+  by ID and a single source for directory search text and filtering. Kader
+  registration keeps a valid session during delayed profile reloads.
+
+**Local verification** · Flutter analysis had no findings. All 41 tests passed,
+including [eight new cases](../app/test/session_regression_test.dart). All four
+original reproductions passed separately. TypeScript compiled, 7 Functions unit
+tests and 9 Firebase emulator integration cases passed using synthetic data.
+The [Chrome check](../app/test/emulator_browser.dart) passed Kader login, the
+alert sweep, family login, offline queuing, reconnect, late check and sign-out.
+Web release and ARM64 debug and release APKs built from `lib/main_emulator.dart`.
+The local USB demo uses the debug APK. Release was compiled with development
+signing and has no debug HTTP exception. No new APK was installed on a phone.
+
+**Handoff** · Codex assisted with reproduction, implementation, tests and
+documentation. Retest on a physical phone with a real connection interruption.
+Team review and publication remain pending. Suggested commit subject
+`fix(access): hide revoked assignments and preserve active forms during refresh`.
+
+## 14 December 2026 · Stage 3 Kader follow-up and complaints
+
+**Scope** · Complete the local missed-check follow-up loop for Judge 1 and
+the direct complaint workflow in F4. The previous build detected missed
+checks and saved local drafts. This increment adds ownership and a recorded
+outcome that can be reviewed across signed-in clients.
+
+- [Alert callables](../functions/src/callables/alertFollowUp.ts) validate
+  area, ownership, method and a trimmed observation of at least 10 characters.
+  One Kader claims the alert. An unreachable attempt keeps the same owner.
+  The other choices close it as safe, link a complaint atomically or record
+  emergency help. None creates a Daily Check.
+- [Complaint callables](../functions/src/callables/complaints.ts) and the
+  [report model](../functions/src/engines/complaintModel.ts) check current
+  assignments, keep retry IDs, and append authors and times. The direct path
+  records Submitted, Pending review, Follow-up and Resolved. The
+  [session projection](../functions/src/callables/access.ts) and
+  [Firestore rules](../firestore.rules) restrict reads. Direct writes are denied.
+- The [alert screen](../app/lib/src/missed_alerts/follow_up.dart) shows WIB
+  timestamps and elapsed minutes. The [report screens](../app/lib/src/complaints/reports.dart)
+  support drafts, category, onset, caregiver tracking, Kader review, home
+  visits and final notes. The dashboard refreshes open alert and report screens
+  every 20 seconds when idle. A manual refresh is also available.
+
+### Verification on Windows with synthetic data
+
+| Check | Observed result |
+| --- | --- |
+| Flutter | Analysis clean. All 48 tests passed, including [seven Stage 3 tests](../app/test/cases_test.dart). The escalation flow passed at 320 logical pixels and 130% text. A failed emergency save left the alert open and showed the card and dialer button within the widget test's 500 ms animation window. No call was placed. |
+| Functions | TypeScript build and 7 unit tests passed. Firebase emulators passed 3 access, 6 Daily Check and [6 case scenarios](../functions/test/cases.integration.cjs) using separate datasets. |
+| Claims and escalation | Two simultaneous Kader requests produced one owner and a named conflict. Invalid escalation and an occupied report ID preserved the claim. Two identical retries produced one linked complaint. Permission loss blocked further reads. |
+| Chrome | The [browser test](../app/test/emulator_browser.dart) ran against local Firebase. It exercised late sync, claim, escalation, direct closure, family timeline, a separate family submission and its visibility to Kader. |
+| Builds | Android ARM64 debug and release APKs and Web release compiled from `lib/main_emulator.dart`. The USB demo uses the debug APK with local emulators. Release still uses development signing. |
+
+**Limits and next work** · No new physical phone trial, dialer launch,
+field timing or live push delivery was verified. The emergency panel uses
+seven dates from the loaded session. The six-status display was checked
+with a simulated timeline. Stage 4 covers referral and reply actions,
+the persistent offline emergency card and neighbor invitation limits.
+
+**Handoff** · Codex assisted with implementation, tests and documentation.
+Review and push are pending. Suggested commit subject
+`feat(follow-up): claim missed checks and track linked complaints to closure`.
+The commit body should describe the transaction, denied cases, retry behavior,
+verification and remaining device tests. Record the actual publication date.
+
+## 14 December 2026 · Stage 3 emergency panel fixes
+
+**Scope** · F3, AC3.4 and AC3.5, with F5 access controls. Technical slice 3.
+The team prioritized reliability and privacy after two failures in six
+additional laptop scenarios. A pending write blocked help, and an open
+emergency panel kept showing personal details after assignment removal.
+
+- The [access page](../app/lib/src/access/access_app.dart) and
+  [dashboard](../app/lib/src/access/dashboard.dart) let the alert detail
+  screen control which actions stay available. The [form controls](../app/lib/src/complaints/case_widgets.dart)
+  prevent conflicting edits during a write. Both emergency shortcuts remain
+  available. The lower one switches to view only until the request finishes.
+- The [emergency panel](../app/lib/src/missed_alerts/follow_up.dart) checks
+  the signed-in Kader, alert and senior against the current session. An
+  updated address appears while the panel is open. A failed refresh preserves
+  the loaded card. Confirmed assignment loss hides personal data and leaves
+  the general dialer shortcut available. A blocked account exits the route.
+
+**Local verification** · The two original failures passed on retest. With
+the save still pending, both shortcuts showed the panel within the simulated
+500 ms animation window. The test counted one write. After assignment removal
+the panel contained zero matches for the former name and address.
+
+| Windows checks with synthetic data | Result |
+| --- | --- |
+| Flutter | Analysis clean. 51 tests passed, including three new [permanent regression tests](../app/test/cases_test.dart). All six separate local scenarios also passed. |
+| Functions | TypeScript compiled. All 7 unit tests and 15 emulator tests passed, covering access (3), Daily Check (6) and cases (6). The emulator used the installed Node 24. The deployment target is Node 22. |
+| [Chrome](../app/test/emulator_browser.dart) | The FlutterFire scenario passed login, queued delivery, reconnect, late check, claim, escalation, direct closure, reporting and logout. The two panel failures were exercised in widget tests. |
+| [Builds](FIREBASE_LOCAL.md) | Web release and Android ARM64 debug and release builds succeeded from `lib/main_emulator.dart`. Android reported a Kotlin Gradle plugin migration warning for the Firebase plugins. Release uses development signing. |
+
+**Handoff** · Codex assisted with the fixes, tests and documentation.
+No phone installation, real call or device timing check was performed.
+Retest both shortcuts and loss of access on a physical device before the
+demo. Review and publication are pending. Suggested commit subject
+`fix(emergency): keep help available during saves and hide revoked details`.
 
 ## Remaining daily targets (WIB, planned)
 
@@ -167,10 +339,10 @@ Record blocked work here instead of moving unverified features into the test win
 | 12 Dec | Stage 1: foundation, cadre registration and registered access | Device build and restart, Firebase readiness, personal consent, role and link checks. First publication deferred to the Stage 1 handoff. |
 | 13 Dec | Daily Check, seven-day summary and missed-check detection | Duplicate and offline cases, P1/P2 order, scheduled versus demo sweep results. |
 | 14 Dec | Cadre follow-up and complaints | Two-cadre conflict, notes, three outcomes and linked complaint rollback. |
-| 15 Dec | Simulated referral, emergency and neighbor limits. End feature work by 20:00. | Closure by cadre, offline card, rejection at capacity and a repeatable demo. |
-| 16 Dec | Integrate and prepare the test candidate. No new features. | Build ID, device install, demo fixtures, instructions and known gaps. |
-| 17 Dec | User and integration testing | Observed task times, permission and offline cases, blockers and retests. |
-| 18 Dec | Regression and submission | Final build, test report, signed-out link checks and submission receipt. Aim for 18:00; official deadline 23:59 WIB. |
+| 15 Dec | Complete features and integration by 20:00. Install the test build. | Build ID, device, setup, test accounts, offline card, neighbor limit and repeatable three-role demo. |
+| 16 Dec | User testing, fixes and retests. | Task times, assistance, failures and outcomes after each fix. |
+| 17 Dec | Integration tests, fixes, regression and final build. | Permissions, offline and concurrency results, device reinstall, final build ID, report and remaining limitations. |
+| 18 Dec | Final build ready in the morning. Rehearse, check links and submit. | Verified package, signed-out link checks and submission receipt. Target 18:00 WIB. Official cutoff 23:59 WIB. |
 
 ## Daily handoff template
 

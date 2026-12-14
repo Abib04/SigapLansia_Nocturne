@@ -10,11 +10,35 @@ All examples use synthetic data. The local project has two entry points.
 
 | Entry point | What to try |
 | --- | --- |
-| [Stage 1 Firebase emulators](docs/FIREBASE_LOCAL.md) · `app/lib/main_emulator.dart` | Sign in with a local code, confirm personal consent, register seniors and Caregivers as Kader and verify role boundaries across 18 synthetic seniors. |
+| [Stages 1–3 · Firebase emulators](docs/FIREBASE_LOCAL.md) · `app/lib/main_emulator.dart` | Sign in, consent, register users, record a Daily Check, claim an alert and close a linked complaint across 18 synthetic seniors. |
 | [Original device demo](app/README.md) · `app/lib/main.dart` | Select a synthetic account, submit a Daily Check and reopen seven days of local history. |
 
-The two datasets are separate. The Firebase version has no live SMS, cloud
-deployment or synced Daily Check yet.
+The two datasets are separate. The emulator synchronizes checks with local
+Firestore. SMS, cloud deployment and delivery to physical phone notification
+trays are outside this test setup.
+
+### Try Stage 2
+
+Use the [emulator walkthrough](docs/FIREBASE_LOCAL.md). A fresh run starts
+with 15 of 18 checks complete. As Dewi, open **Missed-check alerts** and
+confirm **Run Demo Sweep**. Expect two P1 alerts and one P2. Run it again
+to see zero new alerts. Sign in as Ratna and check Siti Aminah. Return to
+Dewi's queue to see the late check alongside the still-open P2 alert.
+To test the opposite order, start fresh and record Siti's check before the
+sweep. Only the two P1 alerts should appear.
+
+### Try Stage 3
+
+With Siti's alert still open, choose **View alert** and **Acknowledge & Follow Up**
+as Dewi. Select **Phone call**, record a factual observation and log an
+unreachable attempt. The same Kader still owns the case. Record the next
+attempt, choose **Escalate to complaint queue** and supply a category and onset.
+The linked report opens immediately. Save a follow-up and record the final
+outcome. As Ratna, check **My reports → Resolved** for the timeline.
+
+The [walkthrough](docs/FIREBASE_LOCAL.md) also covers simultaneous claims,
+draft recovery, the safe outcome and the emergency panel. Use synthetic
+accounts only. Never place a call during a test.
 
 ## Review guide
 
@@ -107,7 +131,10 @@ One record per calendar day does not imply a maximum 24-hour gap between checks.
 
 ```text
 app/lib/
-  main.dart                      # Flutter entry point and ProviderScope
+  main.dart                      # Original device-only demo
+  main_emulator.dart             # Local Firebase app
+  src/access/                    # Sign-in, consent, directory and role routing
+  src/daily/                     # Daily Check, waiting records, history, Kader queue
   src/app.dart                   # Theme and session-based landing screen
   src/domain/care.dart            # Roles, elder/check models, WIB date rules
   src/data/demo_data.dart         # Fixed synthetic accounts and assignments
@@ -115,6 +142,11 @@ app/lib/
   src/state/providers.dart       # Session, repository, records and current day
   src/features/                  # Demo entry, home, Daily Check and history
 app/test/                        # Business rules and UI workflow tests
+functions/src/callables/         # Registration, session and submission checks
+functions/src/engines/           # Summary, missed-check detection, retry decisions
+functions/src/jobs/              # WIB schedules and the emulator clock
+functions/src/triggers/          # Firestore summary updates
+functions/test/                  # Unit, access, daily and browser checks
 docs/DEVELOPMENT_LOG.md           # Work completed, validation and remaining tasks
 ```
 
@@ -126,7 +158,7 @@ filtering and local preferences are **not a production security boundary**.
 
 Shared preferences are used only for synthetic demo records. They do not provide
 the guarantees needed for critical health data. Unreadable local data produces an
-error and is not silently erased. There is no cloud backup or cross-device sharing.
+error and is not silently erased. The original demo has no cloud backup or cross-device sharing.
 
 ## Validation
 
@@ -153,12 +185,18 @@ No clinical danger-sign catalog is shipped in this milestone.
 | 10 Dec 2026 | Local Android foundation: consent, linked elders, a Daily Check and seven-day history | [App](app/lib/) · [Tests](app/test/). 20 local elders; no live authentication or sync. |
 | 11 Dec 2026 | Defined three roles, cadre registration and referral boundaries | Workflow design milestone, not an app release. |
 | 12 Dec 2026 | Reviewed 48 Stitch screens and aligned requirements, access rules and review criteria | [Screen map](docs/design_system.md) · [Change record](docs/DEVELOPMENT_LOG.md). Routing fixes are pending. |
-| 13 Dec 2026 | Added English Stage 1 login, role routing, Kader registration, linking and consent | [Local setup](docs/FIREBASE_LOCAL.md) · [Access tests](functions/test/access.integration.cjs) · [Verification](docs/DEVELOPMENT_LOG.md). Device verification remains open. |
+| 13 Dec 2026 | Added English Stage 1 login, role routing, Kader registration, linking and consent | [Local setup](docs/FIREBASE_LOCAL.md) · [Access tests](functions/test/access.integration.cjs) · [Verification](docs/DEVELOPMENT_LOG.md). Device verification remains open. First push [758fc45](https://github.com/Abib04/SigapLansia_Nocturne/commit/758fc454cde47c678bb3b2e1ca20c02de41f7c98). |
+| 13 Dec 2026 | Stage 2 Daily Check, sync queue, seven-day history, scheduled detection and Kader demo | [Daily UI](app/lib/src/daily/) · [Integration cases](functions/test/daily.integration.cjs) · [Verification](docs/DEVELOPMENT_LOG.md). Local emulators only. |
+| 14 Dec 2026 | Fixed stale Caregiver access, interrupted Daily Checks, slow Kader registration and directory search after cancellation | [Eight regression tests](app/test/session_regression_test.dart) · [Local verification](docs/DEVELOPMENT_LOG.md). Physical phone retest pending. |
+| 14 Dec 2026 | Stage 3 Kader ownership, unreachable attempts, three alert outcomes, Caregiver reporting and direct complaint closure | [Case tests](functions/test/cases.integration.cjs) · [Flutter scenarios](app/test/cases_test.dart) · [Log](docs/DEVELOPMENT_LOG.md). Referral actions are scheduled for Stage 4. |
+| 14 Dec 2026 | Fixed both Kader emergency shortcuts during a pending save. The open panel now hides personal details when the session loses access. | [Regression tests](app/test/cases_test.dart) · [Local walkthrough](docs/FIREBASE_LOCAL.md) · [Verification](docs/DEVELOPMENT_LOG.md). |
 
 **Judge 1 follow-up target:** at 16:00 WIB, an active elder without a check
 generates one alert. A cadre claims it, records contact and an observation,
 then closes it as safe, creates a linked complaint or opens emergency support.
-A late check does not clear the alert. This path is not yet in the local demo.
+A late check leaves the alert open. The local app records ownership, attempts,
+the outcome and any linked complaint. Status updates use periodic refresh
+and a manual refresh button. Cloud deployment and push delivery remain open.
 
 **Final demo target:** 18 synthetic elders in Posyandu Melati, Gedongkiwo;
 English UI, OTP with authorized test numbers, scoped Firebase access, Android
@@ -166,14 +204,15 @@ release and a Web fallback. Current local accounts are listed in the
 [app guide](app/README.md). Add verified release access, the semifinal design
 link and deployment links only when ready to share.
 
-Follow the [team schedule (WIB)](docs/RUNDOWN.md): develop features on 12–15
-December, integrate the test build on 16 December and reserve 17–18 December
-for testing and submission. Aim to submit by 18:00 WIB on 18 December 2026;
-the official cutoff is 23:59 WIB. The 19 December final is pitch and demo only.
+The [team schedule](docs/RUNDOWN.md) targets an integrated build on the test
+phone by Tuesday, 15 December at 20:00 WIB. Reserve 16–17 December for user
+and integration tests, fixes and regression checks. Have the final build ready
+by Friday morning, 18 December 2026. Rehearse, verify the links and submit by
+18:00 WIB, ahead of the 23:59 WIB cutoff. The 19 December final is pitch and demo only.
 
 Record actual work in the [daily evidence log](docs/DEVELOPMENT_LOG.md).
-The first GitHub publication is deferred to the Stage 1 handoff. After review,
-push each working day's changes with their description and actual publication date.
+Stage 1 was published on 13 December. After review, push each working day's
+changes with their description and actual publication date.
 
 ## Attribution and AI assistance
 

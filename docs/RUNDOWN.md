@@ -1,12 +1,13 @@
 # Rundown pengerjaan SigapLansia | Team Nocturne
 
-**12–15 Desember 2026: pembangunan fitur.** Semua jam dalam WIB. Tanggal 16 untuk
-integrasi dan penyiapan versi uji. Tanggal 17–18 untuk pengujian, perbaikan
-yang menghambat demo, dan pengumpulan. Seluruh kotak di bawah adalah target.
+**Target Selasa, 15 Desember 2026 pukul 20.00 WIB** · Semua fitur V1 sudah terintegrasi dan versi uji sudah terpasang di HP.
+Rabu dan Kamis khusus untuk pengujian, perbaikan dan uji ulang. Mulai Jumat pagi,
+versi final harus siap didemokan dan dikumpulkan. Semua jam dalam WIB.
+Kotak yang dicentang mengikuti bukti di [log pengujian](DEVELOPMENT_LOG.md).
 
 **Titik awal:** [demo Android lokal](../app/README.md) sudah memiliki data sintetis,
-persetujuan, Daily Check dan riwayat tujuh hari. Build di HP, Firebase dan
-sinkronisasi antarperangkat belum terverifikasi. Gunakan [PRD](prd.md) sebagai
+persetujuan, Daily Check dan riwayat tujuh hari. Firebase lokal sudah diuji melalui Chrome. Uji pada HP fisik dan
+sinkronisasi lintas perangkat masih terbuka. Gunakan [PRD](prd.md) sebagai
 acuan perilaku, [peta layar](design_system.md) untuk navigasi dan
 [urutan teknis](agents.md) untuk syarat kelulusan setiap tahap.
 
@@ -25,7 +26,10 @@ menghilangkan contoh alert.
 | Sabtu, 12 Des | Fondasi dan akses | Aplikasi dibuka di HP, akun terdaftar masuk ke beranda sesuai izin. |
 | Minggu, 13 Des | Daily Check dan deteksi | Satu catatan per hari; lansia yang terlewat masuk antrean Kader. |
 | Senin, 14 Des | Tindak lanjut dan laporan | Satu Kader menangani alert sampai ada hasil yang tercatat. |
-| Selasa, 15 Des | Rujukan, bantuan darurat dan tetangga | Simulasi tiga peran dapat diulang. Tutup penambahan fitur pukul 20.00. |
+| Selasa, 15 Des | Rujukan, darurat, tetangga dan integrasi | APK uji terpasang dan alur tiga peran bisa diulang sebelum pukul 20.00. |
+| Rabu, 16 Des | Uji pengguna dan perbaikan | Waktu per tugas, kendala, perbaikan dan hasil uji ulang. |
+| Kamis, 17 Des | Uji integrasi, perbaikan dan regresi | Versi final lolos alur utama dan tidak ada masalah yang menghambat demo. |
+| Jumat, 18 Des | Versi final, latihan dan pengumpulan | Demo siap sejak pagi, tautan dapat dibuka juri dan bukti pengumpulan tersimpan. |
 
 ## Sabtu, 12 Desember | Fondasi dan akses
 
@@ -53,10 +57,16 @@ catat integrasi yang tertahan. Pemilih akun lokal bukan bukti OTP berhasil.
 
 **Tahap 2 · Slice 2 lalu awal 3 · F2, F3, F8 · Layar 07–13, 25, 31 dan 48**
 
-- [ ] **08.00–11.00** · Hubungkan tiga pertanyaan, simpan berdasarkan lansia dan tanggal WIB, hasil perhatian, serta tombol laporan bila ada keluhan.
-- [ ] **11.00–12.00** · Periksa riwayat tujuh hari, catatan ganda, pergantian tanggal dan status menunggu sinkronisasi. Uji koneksi putus lalu kembali.
-- [ ] **13.00–15.30** · Setelah Daily Check lolos, siapkan ringkasan Kader, pengingat 08.30, pemeriksaan 16.00 dan pemicu demo terbatas untuk Kader. Gunakan mesin yang sama.
-- [ ] **15.30–19.00** · Siapkan kasus uji, amati pemeriksaan 16.00 jika layanan aktif, lalu ulangi lewat pemicu demo. Periksa urutan P1/P2 dan pengiriman ulang notifikasi maksimal tiga percobaan.
+- [x] **08.00–11.00** · Hubungkan tiga pertanyaan, simpan berdasarkan lansia dan tanggal WIB, hasil perhatian, serta tombol laporan bila ada keluhan.
+- [x] **11.00–12.00** · Periksa riwayat tujuh hari, catatan ganda, pergantian tanggal dan status menunggu sinkronisasi. Uji koneksi putus lalu kembali.
+- [x] **13.00–15.30** · Setelah Daily Check lolos, siapkan ringkasan Kader, pengingat 08.30, pemeriksaan 16.00 dan pemicu demo terbatas untuk Kader. Gunakan mesin yang sama.
+- [x] Uji dengan jam simulasi dan pemicu Kader. Tiga lansia yang belum dicek menghasilkan dua P1 dan satu P2. Percobaan ulang berhenti setelah tiga kali.
+- [ ] **15.30–19.00** · Amati pemeriksaan otomatis pukul 16.00 WIB dengan layanan berjalan. Catat waktunya terpisah dari uji dengan jam simulasi.
+
+**Bukti Tahap 2** · [Panduan demo](FIREBASE_LOCAL.md) dan [log pengujian](DEVELOPMENT_LOG.md).
+Pada Tahap 2, keluhan hanya berupa draf lokal. Tahap 3 menambahkan pengiriman dan tindak lanjut.
+Notifikasi menggunakan simulasi lokal. Pengujian pengguna dengan stopwatch dan
+pengujian di HP belum dilakukan.
 
 **Syarat lanjut:** tanpa mengubah data awal, tiga lansia belum dicek menghasilkan
 dua P1 dan satu P2. Saat pemeriksaan diulang, tidak ada duplikasi. Jika satu
@@ -67,10 +77,17 @@ terpisah hasil pemicu demo dan jadwal otomatis.
 
 **Tahap 3 · Tuntaskan Slice 3 lalu mulai 4 · F3, F4 · Layar 31–36 dan 14–18**
 
-- [ ] **08.00–11.00** · Buat antrean dan detail alert. Dua Kader mencoba mengambil alert yang sama; hanya satu berhasil. Tampilkan pemilik dan waktu penanganan.
-- [ ] **11.00–12.00** · Tambahkan metode telepon, kunjungan atau bantuan tetangga dan catatan minimal 10 karakter. Belum terhubung berarti kasus tetap aktif.
-- [ ] **13.00–16.00** · Hubungkan tiga hasil: selesai aman, buat keluhan tertaut atau buka bantuan darurat. Jika pembuatan keluhan gagal, alert tetap dalam penanganan. Daily Check terlambat tidak menutup alert.
-- [ ] **16.00–19.00** · Setelah tindak lanjut lolos, buat formulir keluhan, kotak masuk Kader, riwayat enam status dan penutupan langsung tanpa rujukan.
+- [x] **08.00–11.00** · Buat antrean dan detail alert. Dua Kader mencoba mengambil alert yang sama; hanya satu berhasil. Tampilkan pemilik dan waktu penanganan.
+- [x] **11.00–12.00** · Tambahkan metode telepon, kunjungan atau bantuan tetangga dan catatan minimal 10 karakter. Belum terhubung berarti kasus tetap aktif.
+- [x] **13.00–16.00** · Hubungkan tiga hasil: selesai aman, buat keluhan tertaut atau buka bantuan darurat. Jika pembuatan keluhan gagal, alert tetap dalam penanganan. Daily Check terlambat tidak menutup alert.
+- [x] **16.00–19.00** · Setelah tindak lanjut lolos, buat formulir keluhan, kotak masuk Kader, riwayat enam status dan penutupan langsung tanpa rujukan.
+
+**Verifikasi lokal 14 Desember** · [Panduan demo](FIREBASE_LOCAL.md) dan
+[tes integrasi](../functions/test/cases.integration.cjs) mencakup konflik
+dua Kader, percobaan gagal, ketiga hasil dan penutupan langsung. Waktu
+di atas adalah jadwal. Riwayat mengenali enam status dan menampilkan
+empat langkah untuk penutupan langsung. Aksi rujukan dan balasan serta
+kartu darurat yang bertahan setelah aplikasi ditutup masuk Tahap 4.
 
 **Syarat lanjut:** demonstrasikan alur utama juri dari alert hingga hasil,
 lengkap dengan identitas Kader dan waktu. Ulangi eskalasi untuk membuktikan
@@ -84,24 +101,39 @@ tidak ada dua laporan dari satu alert.
 - [ ] **11.00–12.00** · Uji jalur tanpa rujukan dan dengan rujukan. Pastikan akun lain tidak bisa membaca kasus dan label simulasi selalu terlihat.
 - [ ] **13.00–15.00** · Siapkan enam tanda bahaya, kartu darurat tersimpan, status tanpa salinan, akses 119, WhatsApp kontak tersimpan dan Maps. Hanya keluarga dapat mengedit informasi yang dilaporkan.
 - [ ] **15.00–17.00** · Verifikasi tetangga, terima/tolak undangan, batasi tiga lansia aktif, tolak undangan keempat dan uji pelepasan hubungan.
-- [ ] **17.00–20.00** · Periksa navigasi lintas peran, kembali, keluar, kondisi kosong, gagal dan offline. Jalankan ulang skenario utama. Catat fitur yang masih tertahan dan hentikan penambahan fitur.
+- [ ] **17.00–18.00** · Satukan fitur. Periksa konfigurasi, data awal, reset khusus Kader, hak akses, navigasi, kondisi kosong, gagal dan offline.
+- [ ] **18.00–20.00** · Buat dan pasang APK uji di HP. Siapkan cadangan Web bila tersedia. Ulangi alur tiga peran. Catat identitas build, cara menjalankan, akun sintetis dan kendala. Siapkan skenario, formulir uji dan draf deck. Hentikan penambahan fitur pukul 20.00.
 
 **Syarat selesai:** alur utama dapat diulang dari data sintetis awal. Bila waktu
 menipis, dahulukan login, Daily Check, alert dan hasil tindak lanjut. Tunda
 polesan visual dan variasi layar. Catat fitur yang belum lolos secara terbuka;
 jangan mengorbankan pembatasan akses atau waktu pengujian.
 
-## Rabu–Jumat, 16–18 Desember | Integrasi, pengujian dan pengumpulan
+## Rabu–Kamis, 16–17 Desember | Pengujian dan perbaikan
+
+Gunakan versi uji dari Selasa. Setiap temuan perlu langkah reproduksi, penanggung jawab,
+versi perbaikan dan hasil uji ulang. Selama dua hari ini jangan menambah fitur baru.
 
 | Tanggal dan jam WIB | Kegiatan | Hasil yang disimpan |
 | --- | --- | --- |
-| 16 Des, 08.00–12.00 | Satukan perubahan yang sudah lolos. Periksa data demo, reset khusus Kader, konfigurasi dan hak akses. | Daftar masalah yang menghalangi demo, penanggung jawab dan status. |
-| 16 Des, 13.00–18.00 | Buat APK kandidat uji dan cadangan Web bila tersedia. Pasang di HP, siapkan akun, skenario, formulir uji dan draf deck. | Satu versi uji dengan identitas build, cara menjalankan, data awal dan keterbatasan. |
-| 17 Des, 08.00–12.00 | Uji pengguna untuk kedua jenis Caregiver, Kader dan Puskesmas simulasi. Ukur waktu dan catat bantuan yang diperlukan. | Hasil per tugas, perangkat, jumlah percobaan dan keberhasilan tanpa bantuan. |
-| 17 Des, 13.00–18.00 | Uji dua Kader bersamaan, undangan keempat, koneksi putus, kartu offline, login ulang dan penolakan akses. Perbaiki kegagalan yang menghambat demo. | Catatan reproduksi, versi perbaikan dan hasil uji ulang. |
-| 18 Des, 08.00–12.00 | Uji regresi pada versi final, pemasangan ulang dan simulasi presentasi 10 menit dalam bahasa Inggris. | Identitas build final, hasil uji terakhir dan catatan batasan. |
-| 18 Des, 13.00–16.00 | Verifikasi README, akun demo, log, deck dan semua tautan dari sesi tanpa login. | Repo dan deck wajib dapat diakses. Sertakan deployment bila siap. |
-| 18 Des, 16.00–18.00 | Kirim lewat website resmi STACK 2026 atas nama Nocturne. | Simpan bukti pengumpulan. Batas resmi **18 Desember 2026 pukul 23.59 WIB**. |
+| Rabu, 16 Des, 08.00–12.00 | Uji tugas bersama Caregiver keluarga dan tetangga, Kader serta Puskesmas simulasi. Ukur waktu, percobaan dan bantuan. | Catatan anonim per tugas dan perangkat, termasuk kegagalan. |
+| Rabu, 16 Des, 13.00–18.00 | Perbaiki masalah akses, alur utama dan tampilan yang menghambat pengguna. Ulangi tugas yang gagal dengan versi perbaikan. | Hasil sebelum dan sesudah perbaikan serta daftar masalah tersisa. |
+| Kamis, 17 Des, 08.00–12.00 | Uji dua Kader bersamaan, undangan keempat, koneksi putus, sinkronisasi lintas perangkat, kartu offline, login ulang dan penolakan akses. | Catatan hasil tiap skenario dan dampak kegagalan. |
+| Kamis, 17 Des, 13.00–16.00 | Perbaiki kegagalan dan uji ulang pada perangkat terdampak. Jalankan tes otomatis dan periksa aturan akses. | Hasil uji ulang yang tertaut ke versi perbaikan. |
+| Kamis, 17 Des, 16.00–18.00 | Pasang ulang APK final, periksa cadangan Web dan ulangi alur tiga peran dari data awal. | Identitas versi final, laporan uji dan batasan yang masih ada. |
+
+**Syarat siap Jumat** · Alur dari login hingga penutupan kasus dapat diulang.
+Tidak ada kegagalan yang menghalangi demo, membuka akses tanpa izin atau
+menghilangkan data. Jika syarat belum terpenuhi, catat penghambat dan uji ulang
+perbaikannya sebelum menandai versi final.
+
+## Jumat, 18 Desember | Versi final dan pengumpulan
+
+| Jam WIB | Kegiatan | Hasil yang disimpan |
+| --- | --- | --- |
+| 08.00–12.00 | Pastikan paket yang akan dibagikan sama dengan versi yang lolos Kamis. Latih presentasi dan demo 10 menit dalam bahasa Inggris. | Identitas build, paket final dan catatan latihan. |
+| 13.00–16.00 | Verifikasi README, akun demo, log, laporan uji, deck dan tautan dari sesi tanpa login. | Repo dan deck wajib dapat diakses. Sertakan deployment bila siap. |
+| 16.00–18.00 | Kirim lewat website resmi STACK 2026 atas nama Nocturne. | Simpan bukti pengumpulan. Batas resmi **18 Desember 2026 pukul 23.59 WIB**. |
 
 **Target pengujian, bukan hasil:** Daily Check kurang dari 30 detik, akses
 bantuan kurang dari 60 detik, dan minimal 90% tugas selesai tanpa bantuan.

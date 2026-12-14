@@ -4,9 +4,10 @@
 - **Tagline:** Your Daily Lifeline for Elder Care
 - **Team:** Nocturne (Universitas AMIKOM Yogyakarta)
 - **Competition:** STACK 2026 — GDGoC ITB (Case 2: Stronger Communities and Everyday Services)
-- **Target Submission Freeze:** Friday, 18 December 2026, 18:00 WIB (Official Cutoff: 23:59 WIB)
+- **[Delivery plan](RUNDOWN.md)** · Integrated test build by 20:00 WIB on 15 December. Test, fix and retest on 16–17 December. Final build ready by Friday morning, 18 December.
+- **Submission target** · Friday, 18 December 2026 at 18:00 WIB. Official cutoff at 23:59 WIB.
 - **Final Day Format:** Saturday, 19 December 2026 — Offline Pitching Only at Auditorium IPTEKS, CC Timur ITB (10-min Pitch & Live Demo + 10-min Q&A in English)
-- **Revision:** 12 December 2026 · V1 target. The [development log](DEVELOPMENT_LOG.md) records what has actually shipped locally.
+- **Revision** · 13 December 2026 · V1 delivery schedule updated. The [development log](DEVELOPMENT_LOG.md) records what has actually shipped locally.
 - **Companion documents:** [Architecture](architecture.md) · [Screen map](design_system.md) · [Delivery stages](agents.md) · [Judging](judging_checklist.md)
 
 ---
