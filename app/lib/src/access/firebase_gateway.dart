@@ -3,27 +3,35 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
+import 'emulator_callable.dart';
 import 'session.dart';
 
 class EmulatorGateway implements AccessGateway {
   late FirebaseAuth auth;
-  late FirebaseFunctions functions;
+  final bool _android =
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  late final FirebaseFunctions functions;
   bool _ready = false;
 
   @override
   Future<bool> connect() async {
     if (!_ready) {
-      const host = bool.fromEnvironment('ANDROID_AVD')
-          ? '10.0.2.2'
-          : '127.0.0.1';
-      final app = await Firebase.initializeApp(
-        demoProjectId: 'demo-sigaplansia',
-      );
+      final app = await Firebase.initializeApp(demoProjectId: emulatorProject);
       auth = FirebaseAuth.instanceFor(app: app);
-      await auth.useAuthEmulator(host, 9099, automaticHostMapping: false);
+      await auth.useAuthEmulator(
+        emulatorHost,
+        9099,
+        automaticHostMapping: false,
+      );
       await auth.setSettings(appVerificationDisabledForTesting: true);
-      functions = FirebaseFunctions.instanceFor(app: app);
-      functions.useFunctionsEmulator(host, 5001, automaticHostMapping: false);
+      if (!_android) {
+        functions = FirebaseFunctions.instanceFor(app: app);
+        functions.useFunctionsEmulator(
+          emulatorHost,
+          functionsPort,
+          automaticHostMapping: false,
+        );
+      }
       _ready = true;
     }
     return await auth.authStateChanges().first != null;
@@ -88,23 +96,18 @@ class EmulatorGateway implements AccessGateway {
   @override
   Future<Data> call(String action, [Data data = const {}]) async {
     try {
+      if (_android) {
+        final token = await auth.currentUser?.getIdToken(
+          action == 'getSession',
+        );
+        return await postEmulatorCallable(action, data, token);
+      }
       if (action == 'getSession') await auth.currentUser?.getIdToken(true);
       final result = await functions.httpsCallable(action).call(data);
       return Data.from(result.data as Map);
     } on FirebaseFunctionsException catch (failure) {
-      if (['permission-denied', 'unauthenticated'].contains(failure.code)) {
-        throw const AccessError(
-          'We cannot open this account. Ask your Kader to check your registration and phone number.',
-          blocked: true,
-        );
-      }
-      if ([
-        'already-exists',
-        'invalid-argument',
-        'failed-precondition',
-      ].contains(failure.code)) {
-        throw AccessError(failure.message ?? 'Check your details and retry.');
-      }
+      final error = callableAccessError(failure.code, failure.message);
+      if (error != null) throw error;
       rethrow;
     } on FirebaseAuthException catch (failure) {
       if ([
