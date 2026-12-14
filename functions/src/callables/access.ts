@@ -4,6 +4,7 @@ import { CallableRequest, HttpsError, onCall } from "firebase-functions/v2/https
 import { area, caregiverFields, elderFields, field, requireDemo, roles } from "../domain";
 
 import { demoMode, readQueue } from "../engines/missedCheckEngine";
+import { readComplaints } from "../engines/complaintModel";
 import { jakartaDateKey, readHistories } from "../engines/sevenDaySummary";
 
 export type Request = CallableRequest<Record<string, unknown>>;
@@ -35,10 +36,14 @@ export async function member(tx: Transaction, request: Request) {
   return {ref, uid, data, active};
 }
 
-export async function cadre(tx: Transaction, request: Request) {
+export async function cadreActor(tx: Transaction, request: Request) {
   const actor = await member(tx, request);
   if (!actor.active || actor.data.role !== "cadre") throw denied();
-  return actor.uid;
+  return {uid: actor.uid, name: actor.data.name as string, role: "cadre"};
+}
+
+export async function cadre(tx: Transaction, request: Request) {
+  return (await cadreActor(tx, request)).uid;
 }
 
 export const getSession = onCall((request: Request) => db.runTransaction(async tx => {
@@ -55,13 +60,32 @@ export const getSession = onCall((request: Request) => db.runTransaction(async t
   }
   const today = jakartaDateKey();
   const seniors = (await tx.get(query)).docs;
-  const histories = await readHistories(db, tx, seniors.map(doc => doc.id), today);
+  const ids = seniors.map(doc => doc.id);
+  const histories = await readHistories(db, tx, ids, today);
+  const complaints = await readComplaints(db, tx, ids);
+  const contacts = new Map<string, string>();
+  if (role === "cadre") {
+    const links = new Set<string>();
+    for (const doc of seniors) {
+      const contact = doc.get("assigned_caregiver_uid") ?? doc.get("assigned_volunteer_uid");
+      if (contact) links.add(contact);
+    }
+    if (links.size) {
+      for (const user of await tx.getAll(...Array.from(links, id => users.doc(id)))) {
+        const contact = user.data();
+        if (contact?.posyandu_id === area && contact.account_status === "active" &&
+            contact.consent_accepted_at instanceof Timestamp && contact.verification_status === "verified" &&
+            ["family", "neighbor"].includes(contact.role)) contacts.set(user.id, contact.phone);
+      }
+    }
+  }
   const rows = seniors.map(doc => {
     const item = doc.data();
     const basic = {id: doc.id, history: histories.get(doc.id) ?? [], full_name: item.full_name, age: item.age, address: item.address,
       latitude: item.lat_lng?.latitude ?? null, longitude: item.lat_lng?.longitude ?? null,
       lives_alone: item.lives_alone};
     return role !== "cadre" ? basic : {...basic, gender: item.gender,
+      contact_phone: contacts.get(item.assigned_caregiver_uid ?? item.assigned_volunteer_uid) ?? null,
       family_linked: !!item.assigned_caregiver_uid};
   });
   const families = role !== "cadre" ? [] :
@@ -70,10 +94,10 @@ export const getSession = onCall((request: Request) => db.runTransaction(async t
       .map(doc => ({uid: doc.id, name: doc.get("name"), phone: doc.get("phone")}));
   if (role === "cadre") {
     const alerts = await readQueue(db, tx, new Set(rows.map(row => row.id)));
-    return {profile, elders: rows, families, today, alerts, allow_demo: demoMode()};
+    return {profile, elders: rows, families, today, alerts, complaints, allow_demo: demoMode()};
   }
   const reminder = await tx.get(db.doc("demo_notifications/reminder_" + uid + "_" + today));
-  return {profile, elders: rows, families, today, reminder: reminder.exists};
+  return {profile, elders: rows, families, today, complaints, reminder: reminder.exists};
 }));
 
 export const activateMyAccount = onCall((request: Request) => db.runTransaction(async tx => {

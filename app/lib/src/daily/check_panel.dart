@@ -101,11 +101,13 @@ class CheckPanel extends StatefulWidget {
     required this.outbox,
     required this.initial,
     required this.onClose,
+    required this.onReport,
   });
   final Data senior;
   final DailyOutbox outbox;
   final DailyPage initial;
   final VoidCallback onClose;
+  final ValueChanged<String> onReport;
   @override
   State<CheckPanel> createState() => _CheckPanelState();
 }
@@ -252,6 +254,16 @@ class _CheckPanelState extends State<CheckPanel> {
               record: pending ?? record,
               waiting: pending != null,
             ),
+          if ((pending ?? record)?['daily_condition'] == 'has_complaint') ...[
+            FilledButton.icon(
+              onPressed: () => widget.onReport(date),
+              icon: const Icon(Icons.note_alt_outlined),
+              label: const Text('Report Complaint to Cadre'),
+            ),
+            const SizedBox(height: 8),
+            const Text('Review your report before sending it to the Kader.'),
+            const SizedBox(height: 16),
+          ],
           OutlinedButton(
             onPressed: () => show(DailyPage.history),
             child: const Text('View seven-day history'),

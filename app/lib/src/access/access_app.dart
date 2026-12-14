@@ -316,6 +316,7 @@ class _LoginPanelState extends State<LoginPanel> {
                   'Bima · Neighbor',
                   'Dewi · Kader',
                   'Budi · Simulated Puskesmas',
+                  'Rina · Kader',
                 ].indexed)
                   ListTile(
                     title: Text(label),

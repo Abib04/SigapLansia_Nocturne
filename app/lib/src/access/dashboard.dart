@@ -2,6 +2,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../daily/check_panel.dart';
+import '../complaints/reports.dart';
+import '../complaints/case_widgets.dart';
+import '../missed_alerts/follow_up.dart';
 import '../daily/outbox.dart';
 import '../daily/overview.dart';
 import '../domain/care.dart';
@@ -25,7 +28,30 @@ class _DashboardState extends ConsumerState<Dashboard>
       .where((row) => row['id'] == checkingId)
       .firstOrNull;
   DailyPage? page;
-  bool showQueue = false;
+  bool showQueue = false, reports = false;
+  String? alertId, reportId, reportFor, checkDate;
+  String? queueStatus;
+
+  void openReports({String? id, String? seniorId, String? date}) {
+    setState(() {
+      reports = true;
+      reportId = id;
+      reportFor = seniorId;
+      checkDate = date;
+      if (date != null) page = DailyPage.result;
+    });
+    scrollHome(context);
+  }
+
+  void selectAlert(String? id) {
+    if (id == null) {
+      queueStatus = widget.access.session?.alerts
+          .where((item) => item['id'] == alertId)
+          .firstOrNull?['status'];
+    }
+    setState(() => alertId = id);
+    scrollHome(context);
+  }
 
   Timer? tick;
   String day = jakartaDateKey(DateTime.now());
@@ -75,7 +101,7 @@ class _DashboardState extends ConsumerState<Dashboard>
     }
     tick = Timer.periodic(const Duration(seconds: 20), (timer) {
       retry();
-      if (showQueue || timer.tick % 3 == 0) refreshHome();
+      if (reports || showQueue || timer.tick % 3 == 0) refreshHome();
     });
   }
 
@@ -125,6 +151,7 @@ class _DashboardState extends ConsumerState<Dashboard>
       checkingId = senior?['id'] as String?;
       page = next;
       showQueue = queue;
+      queueStatus = null;
     });
     Scrollable.maybeOf(context)?.position.jumpTo(0);
   }
@@ -167,6 +194,41 @@ class _DashboardState extends ConsumerState<Dashboard>
     final type = Theme.of(context).textTheme;
     final cadre = session.role == AccountRole.cadre;
     final nurse = session.role == AccountRole.nurse;
+    if (reports && !nurse && !session.waiting) {
+      return ReportHub(
+        access: widget.access,
+        storage: ref.read(checkStorageProvider),
+        initialId: reportId,
+        forSenior: reportFor,
+        checkDate: checkDate,
+        close: () {
+          setState(() => reports = false);
+          scrollHome(context);
+        },
+      );
+    }
+    if (showQueue && cadre && alertId != null) {
+      final alert = session.alerts
+          .where((entry) => entry['id'] == alertId)
+          .firstOrNull;
+      final senior = alert == null ? null : session.elder(alert['elder_id']);
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped && !widget.access.busy) selectAlert(null);
+        },
+        child: alert == null || senior == null
+            ? BackLink('Return to alerts', () => selectAlert(null))
+            : MissedCheckFollowUpSheet(
+                key: ValueKey(alertId),
+                access: widget.access,
+                alert: alert,
+                senior: senior,
+                close: () => selectAlert(null),
+                openReport: (id) => openReports(id: id),
+              ),
+      );
+    }
     if (showQueue && cadre) {
       return PopScope(
         canPop: false,
@@ -174,6 +236,8 @@ class _DashboardState extends ConsumerState<Dashboard>
           if (!popped) navigate();
         },
         child: MissedCheckQueueScreen(
+          openAlert: selectAlert,
+          initialStatus: queueStatus,
           access: widget.access,
           close: () => navigate(),
         ),
@@ -204,6 +268,8 @@ class _DashboardState extends ConsumerState<Dashboard>
                 senior: senior,
                 outbox: outbox!,
                 initial: page!,
+                onReport: (date) =>
+                    openReports(seniorId: checkingId, date: date),
                 onClose: () => navigate(),
               ),
       );
@@ -308,6 +374,13 @@ class _DashboardState extends ConsumerState<Dashboard>
           ],
           if (cadre)
             CadreOverview(session: session, open: () => navigate(queue: true)),
+          OutlinedButton.icon(
+            onPressed: () => openReports(),
+            icon: const Icon(Icons.inbox_outlined),
+            label: Text(
+              "${cadre ? 'Complaint inbox' : 'My reports'} (${session.complaints.where((item) => item['status'] != 'resolved').length})",
+            ),
+          ),
           const SizedBox(height: 12),
           if (cadre) ...[
             FilledButton.icon(
@@ -359,6 +432,7 @@ class _DashboardState extends ConsumerState<Dashboard>
                 day: day,
                 outbox: outbox,
                 onOpen: (next) => navigate(senior: elder, next: next),
+                onReport: () => openReports(seniorId: elder['id']),
                 onEdit: cadre ? () => edit(EditMode.senior, elder) : null,
               ),
             ),
@@ -392,11 +466,13 @@ class _SeniorCard extends StatelessWidget {
     required this.day,
     required this.outbox,
     required this.onOpen,
+    required this.onReport,
     this.onEdit,
   });
   final DailyOutbox? outbox;
   final String day;
   final ValueChanged<DailyPage> onOpen;
+  final VoidCallback onReport;
   final Data elder;
   final VoidCallback? onEdit;
 
@@ -497,6 +573,12 @@ class _SeniorCard extends StatelessWidget {
                     onPressed: () => onOpen(DailyPage.history),
                     icon: const Icon(Icons.history),
                     label: const Text('7-day history'),
+                  ),
+                if (outbox != null)
+                  TextButton.icon(
+                    onPressed: onReport,
+                    icon: const Icon(Icons.note_add_outlined),
+                    label: const Text('Report complaint'),
                   ),
                 if (elder['latitude'] != null && elder['longitude'] != null)
                   TextButton.icon(

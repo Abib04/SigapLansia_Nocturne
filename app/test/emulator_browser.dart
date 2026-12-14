@@ -106,6 +106,55 @@ Future<void> main() async {
     if (refreshed.alerts.length != 3 || (row['history'] as List).length != 7) {
       throw StateError('Unexpected queue');
     }
+    stage = 'claim-and-escalate';
+    await report(stage);
+    final alert = refreshed.alerts.singleWhere(
+      (entry) => entry['elder_id'] == 'elder_1',
+    );
+    await gateway.call('acknowledgeMissedAlert', {'alert_id': alert['id']});
+    final linked = await gateway.call('resolveMissedAlert', {
+      'alert_id': alert['id'],
+      'submission_id': 'browser-escalation',
+      'follow_up_method': 'phone_call',
+      'follow_up_notes': 'Family requested a follow-up visit.',
+      'outcome': 'escalated_to_complaint',
+      'category': 'other',
+      'onset_label': 'Today',
+    });
+    final complaintId = linked['complaint_id'];
+    final next = AccessSession.fromData(await gateway.call('getSession'));
+    if (next.complaints.single['source_alert_id'] != alert['id']) {
+      throw StateError('No linked report');
+    }
+    stage = 'direct-resolution';
+    await report(stage);
+    await gateway.call('followUpComplaint', {
+      'complaint_id': complaintId,
+      'notes': 'Home visit completed.',
+      'home_visit': true,
+    });
+    await gateway.call('resolveComplaint', {
+      'complaint_id': complaintId,
+      'notes': 'Family confirmed the visit.',
+    });
+    final updated = await login(gateway, '+628111000001');
+    final history = updated.complaints.single;
+    if (history['status'] != 'resolved' ||
+        (history['timeline'] as List).length != 4) {
+      throw StateError('Missing family timeline');
+    }
+    stage = 'send-report';
+    await report(stage);
+    await gateway.call('submitComplaint', {
+      'elder_id': 'elder_1',
+      'submission_id': 'browser-report',
+      'category': 'other',
+      'onset_label': 'Today',
+    });
+    final inbox = await login(gateway, mobile);
+    if (!inbox.complaints.any((row) => row['status'] == 'pending_review')) {
+      throw StateError('Missing Kader report');
+    }
     stage = 'logout';
     await report(stage);
     await gateway.signOut();

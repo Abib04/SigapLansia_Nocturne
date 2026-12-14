@@ -166,7 +166,7 @@ void main() {
   );
 
   testWidgets(
-    'Five taps to save with no defaults, attention result and missing days',
+    'Five taps to save with no defaults, attention result, local draft and missing days',
     (tester) async {
       final gateway = DailyGateway()
         ..active = true
@@ -183,6 +183,11 @@ void main() {
       expect(find.text('Daily Check Saved'), findsOneWidget);
       expect(find.text('Needs attention'), findsOneWidget);
       expect(find.textContaining('Ratna ·'), findsOneWidget);
+      await tap(tester, 'Report Complaint to Cadre');
+      expect(find.textContaining('A complaint was reported'), findsOneWidget);
+      await tap(tester, 'Save draft');
+      expect(find.textContaining('Draft saved'), findsOneWidget);
+      await tap(tester, 'Back to check');
       await tap(tester, 'View seven-day history');
       expect(find.text('No check recorded'), findsNWidgets(6));
       expect(gateway.attempts, 1);
@@ -211,6 +216,7 @@ void main() {
     gateway.offline = false;
     await tap(tester, 'Retry');
     expect(find.text('Synced'), findsOneWidget);
+    expect(find.text('Report Complaint to Cadre'), findsNothing);
   });
 
   testWidgets(

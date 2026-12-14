@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../access/session.dart';
+import '../missed_alerts/follow_up.dart';
 import '../domain/care.dart';
 import '../theme/app_theme.dart';
 import 'check_panel.dart';
@@ -82,19 +83,23 @@ class MissedCheckQueueScreen extends StatefulWidget {
     super.key,
     required this.access,
     required this.close,
+    required this.openAlert,
+    this.initialStatus,
   });
   final AccessController access;
   final VoidCallback close;
+  final ValueChanged<String> openAlert;
+  final String? initialStatus;
   @override
   State<MissedCheckQueueScreen> createState() => _MissedCheckQueueScreenState();
 }
 
 class _MissedCheckQueueScreenState extends State<MissedCheckQueueScreen> {
   String? summary;
-  int filter = 0;
+  late int filter = group(widget.initialStatus);
 
-  int group(Data alert) => switch (alert['status']) {
-    'open' => 0,
+  int group(String? status) => switch (status) {
+    null || 'open' => 0,
     'acknowledged' => 1,
     _ => 2,
   };
@@ -139,7 +144,7 @@ class _MissedCheckQueueScreenState extends State<MissedCheckQueueScreen> {
   Widget build(BuildContext context) {
     final session = widget.access.session!;
     final alerts = session.alerts;
-    final selected = alerts.where((alert) => group(alert) == filter);
+    final selected = alerts.where((alert) => group(alert['status']) == filter);
     final type = Theme.of(context).textTheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -181,7 +186,7 @@ class _MissedCheckQueueScreenState extends State<MissedCheckQueueScreen> {
                 selected: filter == index,
                 showCheckmark: false,
                 label: Text(
-                  '$label (${alerts.where((item) => group(item) == index).length})',
+                  "$label (${alerts.where((item) => group(item['status']) == index).length})",
                 ),
                 onSelected: (_) => setState(() => filter = index),
               ),
@@ -201,6 +206,8 @@ class _MissedCheckQueueScreenState extends State<MissedCheckQueueScreen> {
         for (final alert in selected)
           _AlertRow(
             alert: alert,
+            open: () => widget.openAlert(alert['id']),
+            owner: alert['acknowledged_by_uid'] == session.uid,
             senior: session.elders.firstWhere(
               (row) => row['id'] == alert['elder_id'],
             ),
@@ -218,7 +225,11 @@ class _AlertRow extends StatelessWidget {
   const _AlertRow({
     required this.alert,
     required this.senior,
+    required this.open,
+    required this.owner,
   });
+  final VoidCallback open;
+  final bool owner;
   final Data alert, senior;
 
   @override
@@ -257,6 +268,8 @@ class _AlertRow extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(senior['address']),
+          AlertContacts(senior),
+          AlertAudit(alert),
           Text(
             "Simulated push · $push (${alert['push_attempts']}/3)",
             style: type.labelMedium,
@@ -266,6 +279,18 @@ class _AlertRow extends StatelessWidget {
             Text('Late check received', style: type.titleMedium),
             RecordCard(day: alert['date_key'], record: record),
           ],
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: alert['id'] == null ? null : open,
+              child: Text(
+                owner && alert['status'] == 'acknowledged'
+                    ? 'Complete Follow-Up'
+                    : 'View alert',
+              ),
+            ),
+          ),
         ],
       ),
     );

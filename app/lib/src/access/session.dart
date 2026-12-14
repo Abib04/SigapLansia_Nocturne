@@ -60,6 +60,11 @@ class AccessSession {
             (first['full_name'] as String).compareTo(second['full_name']),
       );
       reminder = data['reminder'] == true;
+      complaints.addAll(
+        ((data['complaints'] ?? []) as List).map(
+          (row) => Data.from(row as Map),
+        ),
+      );
       if (role == AccountRole.cadre) {
         allowDemo = data['allow_demo'] == true;
         alerts.addAll(
@@ -73,7 +78,7 @@ class AccessSession {
   }
   late final String uid, name, phone;
   bool reminder = false, allowDemo = false;
-  final List<Data> alerts = [];
+  final List<Data> alerts = [], complaints = [];
   Data? elder(String id) => elders.where((row) => row['id'] == id).firstOrNull;
   late final AccountRole role;
   late final bool active, verified;
@@ -95,6 +100,7 @@ class AccessSession {
   void revokeAssignment(Data senior) {
     senior['history'] = [];
     elders.remove(senior);
+    complaints.removeWhere((report) => report['elder_id'] == senior['id']);
     _dailyRevision++;
   }
 }
@@ -202,6 +208,16 @@ class AccessController extends ChangeNotifier {
   });
 
   Future<void> refresh() => run(load);
+
+  Future<Data?> perform(String action, Data input) async {
+    Data? saved;
+    await run(() async {
+      final response = await gateway.call(action, input);
+      await load();
+      saved = response;
+    });
+    return saved;
+  }
 
   Future<void> load() async {
     // Keep an active screen mounted while refreshing or reloading after a

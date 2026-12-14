@@ -29,6 +29,10 @@ service cloud.firestore {
       allow get: if request.auth != null && linked(elderData(resource.data.elder_id))
         && resource.data.posyandu_id == elderData(resource.data.elder_id).posyandu_id;
     }
+    match /complaints/{id} {
+      allow get: if request.auth != null && linked(elderData(resource.data.elder_id))
+        && resource.data.posyandu_id == elderData(resource.data.elder_id).posyandu_id;
+    }
     match /alerts/{id} {
       allow get: if request.auth != null && request.auth.token.role == "cadre"
         && activeMember(resource.data.posyandu_id);

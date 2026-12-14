@@ -1,4 +1,4 @@
-import { Firestore, Timestamp, FieldValue, Transaction } from "firebase-admin/firestore";
+import { DocumentData, Firestore, Timestamp, FieldValue, Transaction } from "firebase-admin/firestore";
 import { area, requireDemo, demoProject } from "../domain";
 import { Dispatch } from "./fcmRetryEngine";
 import { jakartaDateKey } from "./sevenDaySummary";
@@ -58,8 +58,18 @@ export async function morningReminders(db: Firestore, dispatch: Dispatch, day = 
 export async function readQueue(db: Firestore, tx: Transaction, ids: Set<string>) {
   const snapshot = await tx.get(db.collection("alerts").where("posyandu_id", "==", area));
   return snapshot.docs.filter(doc => ids.has(doc.get("elder_id"))).map(doc => {
-    const {elder_id, elder_name, priority_rank, status, date_key, push_attempts, push_status, triggered_at} = doc.data();
+    const data = doc.data();
+    const {elder_id, elder_name, priority_rank, status, date_key, push_attempts, push_status, triggered_at} = data;
     return {id: doc.id, elder_id, elder_name, priority_rank, status, date_key,
+      acknowledged_by_uid: data.acknowledged_by_uid ?? null,
+      acknowledged_by_name: data.acknowledged_by_name ?? null,
+      acknowledged_ms: data.acknowledged_at?.toMillis() ?? null,
+      resolved_ms: data.resolved_at?.toMillis() ?? null,
+      escalated_complaint_id: data.escalated_complaint_id ?? null,
+      attempts: (data.attempts ?? []).map((attempt: DocumentData) => ({
+        actor_name: attempt.actor_name, method: attempt.method, note: attempt.note,
+        outcome: attempt.outcome, at_ms: attempt.at.toMillis(),
+      })),
       push_attempts, push_status, triggered_ms: triggered_at.toMillis()};
   }).sort((left, right) => left.priority_rank.localeCompare(right.priority_rank) ||
     right.triggered_ms - left.triggered_ms || left.id.localeCompare(right.id));
