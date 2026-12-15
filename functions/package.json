@@ -10,8 +10,9 @@
     "preintegration": "npm run seed",
     "daily-test": "npm run seed && node --test test/daily.integration.cjs",
     "cases-test": "npm run seed && node --test test/cases.integration.cjs",
-    "demo": "npm run seed && node lib/jobs/localClock.js --chrome",
-    "clock": "npm run seed && node lib/jobs/localClock.js",
+    "stage4-test": "npm run seed && node --test test/stage4.integration.cjs",
+    "demo": "npm run seed -- --workflow && node lib/jobs/localClock.js --chrome",
+    "clock": "npm run seed -- --workflow && node lib/jobs/localClock.js",
     "webtest": "npm run seed && node test/browser.cjs",
     "integration": "node --test test/access.integration.cjs"
   },
