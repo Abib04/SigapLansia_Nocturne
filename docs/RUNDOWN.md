@@ -6,8 +6,8 @@ versi final harus siap didemokan dan dikumpulkan. Semua jam dalam WIB.
 Kotak yang dicentang mengikuti bukti di [log pengujian](DEVELOPMENT_LOG.md).
 
 **Titik awal:** [demo Android lokal](../app/README.md) sudah memiliki data sintetis,
-persetujuan, Daily Check dan riwayat tujuh hari. Firebase lokal sudah diuji melalui Chrome. Uji pada HP fisik dan
-sinkronisasi lintas perangkat masih terbuka. Gunakan [PRD](prd.md) sebagai
+persetujuan, Daily Check dan riwayat tujuh hari. Pada 15 Desember, versi emulator
+diuji di Chrome dan di HP Xiaomi dengan klien uji pada laptop. Gunakan [PRD](prd.md) sebagai
 acuan perilaku, [peta layar](design_system.md) untuk navigasi dan
 [urutan teknis](agents.md) untuk syarat kelulusan setiap tahap.
 
@@ -97,12 +97,20 @@ tidak ada dua laporan dari satu alert.
 
 **Tahap 4 · Tuntaskan Slice 4 lalu 5 · F4–F6, F8 · Layar 19–24, 30, 37–48**
 
-- [ ] **08.00–11.00** · Selesaikan rujukan ke Puskesmas simulasi. Tampilkan alasan, tujuh hari riwayat, alergi dan obat. Balasan koordinasi terlihat oleh Kader serta Caregiver. Hanya Kader menutup laporan.
-- [ ] **11.00–12.00** · Uji jalur tanpa rujukan dan dengan rujukan. Pastikan akun lain tidak bisa membaca kasus dan label simulasi selalu terlihat.
-- [ ] **13.00–15.00** · Siapkan enam tanda bahaya, kartu darurat tersimpan, status tanpa salinan, akses 119, WhatsApp kontak tersimpan dan Maps. Hanya keluarga dapat mengedit informasi yang dilaporkan.
-- [ ] **15.00–17.00** · Verifikasi tetangga, terima/tolak undangan, batasi tiga lansia aktif, tolak undangan keempat dan uji pelepasan hubungan.
-- [ ] **17.00–18.00** · Satukan fitur. Periksa konfigurasi, data awal, reset khusus Kader, hak akses, navigasi, kondisi kosong, gagal dan offline.
-- [ ] **18.00–20.00** · Buat dan pasang APK uji di HP. Siapkan cadangan Web bila tersedia. Ulangi alur tiga peran. Catat identitas build, cara menjalankan, akun sintetis dan kendala. Siapkan skenario, formulir uji dan draf deck. Hentikan penambahan fitur pukul 20.00.
+- [x] **08.00–11.00** · Selesaikan rujukan ke Puskesmas simulasi. Tampilkan alasan, tujuh hari riwayat, alergi dan obat. Balasan koordinasi terlihat oleh Kader serta Caregiver. Hanya Kader menutup laporan.
+- [x] **11.00–12.00** · Uji jalur tanpa rujukan dan dengan rujukan. Pastikan akun lain tidak bisa membaca kasus dan label simulasi selalu terlihat.
+- [x] **13.00–15.00** · Siapkan enam tanda bahaya, kartu darurat tersimpan, status tanpa salinan, akses 119, WhatsApp kontak tersimpan dan Maps. Hanya keluarga dapat mengedit informasi yang dilaporkan.
+- [x] **15.00–17.00** · Verifikasi tetangga, terima/tolak undangan, batasi tiga lansia aktif, tolak undangan keempat dan uji pelepasan hubungan.
+- [x] **17.00–18.00** · Satukan fitur. Periksa konfigurasi, data awal, reset khusus Kader, hak akses, navigasi, kondisi kosong, gagal dan offline.
+- [x] **18.00–20.00** · Buat dan pasang APK uji di HP. Siapkan cadangan Web bila tersedia. Ulangi alur tiga peran. Catat identitas build, cara menjalankan, akun sintetis dan kendala. Siapkan skenario, formulir uji dan draf narasi deck. Hentikan penambahan fitur pukul 20.00.
+
+**Bukti 15 Desember** · Jam di atas adalah jadwal. APK T4-D2 terpasang
+di Xiaomi M2007J20CG pada 20.24 WIB, lewat 24 menit dari target. Uji teknis
+mencakup tiga peran, sinkronisasi HP–laptop, kartu setelah aplikasi dibuka
+ulang tanpa akses emulator, dialer, WhatsApp dan Maps. Tidak ada panggilan
+atau pesan yang dikirim. Lihat [log](DEVELOPMENT_LOG.md), [panduan emulator](FIREBASE_LOCAL.md),
+[hasil teknis dan lembar UAT](uat_report.md) dan [draf narasi presentasi](DEMO_SCRIPT.md).
+Pengujian bersama peserta dan pengukuran waktu tetap dijadwalkan 16–17 Desember.
 
 **Syarat selesai:** alur utama dapat diulang dari data sintetis awal. Bila waktu
 menipis, dahulukan login, Daily Check, alert dan hasil tindak lanjut. Tunda
@@ -144,4 +152,4 @@ Saat uji 119, berhenti pada layar dialer. Catat hasil aktual di
 
 1. **30 menit terakhir:** penanggung jawab setiap fitur menunjukkan hasil, menjalankan [pemeriksaan sesuai perubahan](agents.md) dan mencatat yang gagal atau belum diuji.
 2. Isi [log harian](DEVELOPMENT_LOG.md) dengan tanggal, kontributor, perubahan, file, bukti hasil, kendala, bantuan AI dan langkah berikutnya. Siapkan deskripsi commit sesuai perubahan nyata.
-3. **Publikasi pertama tetap menunggu penyerahan Tahap 1.** Sesudah disetujui, tinjau perubahan lalu commit dan push pekerjaan harian. Cocokkan SHA lokal dan GitHub; catat tanggal publikasi sebenarnya. Pada 18 Desember, selesaikan langkah ini sebelum pemeriksaan tautan.
+3. Tinjau perubahan lalu minta persetujuan tim untuk commit dan push pekerjaan harian. Cocokkan SHA lokal dan GitHub. Catat tanggal publikasi sebenarnya. Pada 18 Desember, selesaikan langkah ini sebelum pemeriksaan tautan.

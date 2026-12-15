@@ -1,4 +1,4 @@
-# Stages 1–3 · Local Firebase walkthrough
+# Stages 1–4 · Local Firebase walkthrough
 
 Run these commands from the repository root in PowerShell. Use Flutter, Chrome,
 Firebase CLI, Node.js with npm, and JDK 21. The Functions runtime target is
@@ -16,6 +16,7 @@ npm --prefix functions run build
 ## Start the demo
 
 ```powershell
+$env:DEMO_MODE = 'true'
 firebase emulators:exec --project demo-sigaplansia --only 'auth,firestore,functions' 'npm --prefix functions run demo'
 ```
 
@@ -26,7 +27,7 @@ with the original fixtures. Dependency installation, the first Firestore binary
 download and Firebase Web SDK loading can require internet access.
 
 Use fictional details only. The emulator is isolated on loopback. No cloud
-project, private credentials, SMS, WhatsApp or VPS is involved. A fresh code
+project, private credentials, SMS delivery or VPS is required. A fresh code
 appears in the terminal for each request. Avoid sharing console logs.
 
 | Test identity | Phone | First action after consent |
@@ -34,8 +35,15 @@ appears in the terminal for each request. Avoid sharing console logs.
 | Dewi, Kader | `+628111000003` | Review 18 seniors, including five who live alone. |
 | Rina, second Kader | `+628111000005` | Open the same alert as Dewi on a second client. |
 | Ratna, family | `+628111000001` | Find Siti Aminah and Hendra among linked seniors. |
-| Bima, verified neighbor | `+628111000002` | Review two assigned seniors. |
-| Budi, simulated Puskesmas | `+628111000004` | Check the simulation badge and empty referral inbox. |
+| Bima, verified neighbor | `+628111000002` | Review two assignments and a pending invitation for Lastri. |
+| Budi, simulated Puskesmas | `+628111000004` | Review Hendra's referral and the simulation badge. |
+
+For a full rehearsal, sign in and confirm **both Dewi and Rina** before
+running the sweep. Rina is the assigned recipient for Hasan and Lastri.
+The local dispatcher refuses delivery to accounts awaiting consent.
+Their alerts still appear in the area queue. If a simulated delivery
+already failed for this reason, activate the recipient and reset the
+synthetic demo before running a fresh sweep.
 
 1. Use **Test numbers** or type Dewi’s number, request the code and enter it.
    Confirm the profile and privacy notice separately.
@@ -45,7 +53,7 @@ appears in the terminal for each request. Avoid sharing console logs.
    to connect that account to a different, unlinked senior.
 3. Sign out and sign in as `08111000011`. Check the name and consent. Only
    linked seniors should appear. A newly registered neighbor must wait for
-   verification and a separate invitation, planned in slice 5.
+   verification and a separate invitation. See Stage 4 below.
 4. Verify another, unregistered number. Firebase Auth can create an identity,
    but the server must return account help and withhold all senior data.
 
@@ -94,7 +102,7 @@ above. Keep the Functions terminal running.
    Enter a final outcome and press **Resolve report**. Check **Complaint inbox →
    Resolved** and Ratna's **My reports → Resolved**. The direct path displays
    Submitted, Pending review, Follow-up and Resolved. Referral and reply events
-   appear only when present. Creating these events is Stage 4 work.
+   appear only when present. See Stage 4 to try that branch.
 5. **Other outcomes.** On a separate alert record a method, notes and
    **Condition safe · Mark resolved**. Verify that no Daily Check appeared.
    On the third alert, **Emergency help** opens a seven-day view from the
@@ -114,10 +122,52 @@ above. Keep the Functions terminal running.
 
 On active report and alert screens the idle refresh interval is 20 seconds.
 Use **Refresh** to request an update immediately. The contact shortcut needs
-an active, consenting linked Caregiver. The emergency panel uses the loaded
-session and does not restore a card after an offline restart. Persistent card
-storage, additional health fields and the simulated referral workflow are
-part of Stage 4.
+an active, consenting linked Caregiver. The app also listens for per-user
+Firestore refresh signals for report and assignment changes.
+
+## Stage 4 · Referrals, emergency cards and neighbors
+
+Use the workflow fixtures from `run demo` or `run clock`. The smaller
+`run seed` fixture intentionally omits the two reports and pending invitation
+for regression tests. Restart the suite for a fully fresh run.
+
+1. **Referral.** As Dewi, choose Siti's pending report in **Complaint inbox**.
+   Save a follow-up, choose **Refer to Puskesmas Nurse**, enter a factual
+   reason of at least ten characters and press **Send referral**. The
+   seven dates, reported medication and allergies reflect the time of referral.
+2. **Reply.** As Budi, check **SIMULATED V1 WORKFLOW** and **Assigned referrals**.
+   Open Siti's case and **Send coordination note**. Budi sees assigned cases
+   only. As Ratna check **My reports**. As Dewi, confirm the reply in the
+   timeline and record the outcome with **Resolve report**. The reply alone
+   leaves the report open. Hendra's preloaded referral is a shortcut for
+   practicing Budi's part.
+3. **Saved card.** As Ratna, open Siti's **Emergency card** and choose
+   **Edit reported information**. Save fictional data and refresh online.
+   Leave the account signed in. Disconnect the Android client from the
+   emulators, restart the app and open emergency help from the header.
+   Check the last sync time, seven dates and offline label. With no saved
+   card, the six signs and dialer shortcut must remain available. Stop at
+   the dialer. Review the WhatsApp draft without sending it. Check the Maps
+   link and address fallback. Kader and neighbor cards are read-only.
+   Device storage is for synthetic data only. Revocations require reconnection.
+   The Web build needs the app and SDK resources loaded first.
+4. **Invitation.** As Bima, check the pending summary, then decline.
+   As Dewi, open **Neighbor assignments**, select Bima and invite him to
+   Lastri again. Accept as Bima and check **3/3**. A fourth active assignment
+   is blocked. Use **Unlink** as Dewi and refresh Bima's account to confirm
+   Lastri disappears. For a new neighbor, complete both verification checks
+   before inviting. Only seniors living alone with no assigned neighbor
+   and no pending invitation are eligible. Changing that living arrangement
+   before acceptance blocks the link. Test **Cancel** separately.
+5. **Reset.** With `DEMO_MODE=true`, sign in as Dewi or Rina. In **Demo controls**
+   select **Reset Synthetic Gedongkiwo Demo State** and confirm. This replaces
+   the area's synthetic case and assignment data. Expect 15/18 checks, two
+   active reports, Bima at 2/3 and the pending invitation. The reset clears
+   this area's simulated deliveries and reminders. Refresh the other
+   clients. Auth identities, consent and local drafts persist. Use a clean
+   profile for independent runs and avoid a reset with pending submissions.
+
+Use the [UAT worksheet](uat_report.md) to log actual device outcomes.
 
 ### Schedule and notification boundaries
 
@@ -147,6 +197,7 @@ a separate terminal. This debug entry point uses localhost on the phone.
 
 ```powershell
 adb reverse tcp:9099 tcp:9099
+adb reverse tcp:8080 tcp:8080
 adb reverse tcp:5001 tcp:5001
 Set-Location app
 flutter devices
@@ -154,7 +205,7 @@ flutter run -d <android-device-id> -t lib/main_emulator.dart
 ```
 
 Replace the placeholder with the detected ID. For an Android virtual device,
-skip the two reverse commands and add `--dart-define=ANDROID_AVD=true` to
+skip the three reverse commands and add `--dart-define=ANDROID_AVD=true` to
 use `10.0.2.2`. The development HTTP exception is scoped to debug loopback
 hosts. Production services and production Android signing are unconfigured.
 
@@ -169,6 +220,8 @@ npm --prefix functions test
 firebase emulators:exec --project demo-sigaplansia --only 'auth,firestore,functions' 'npm --prefix functions run integration'
 firebase emulators:exec --project demo-sigaplansia --only 'auth,firestore,functions' 'npm --prefix functions run daily-test'
 firebase emulators:exec --project demo-sigaplansia --only 'auth,firestore,functions' 'npm --prefix functions run cases-test'
+$env:DEMO_MODE = 'true'
+firebase emulators:exec --project demo-sigaplansia --only 'auth,firestore,functions' 'npm --prefix functions run stage4-test'
 Set-Location app
 flutter build web --release --no-pub --no-web-resources-cdn --no-wasm-dry-run --output=build/browser_test -t test/emulator_browser.dart
 Set-Location ..
@@ -176,7 +229,7 @@ firebase emulators:exec --project demo-sigaplansia --only 'auth,firestore,functi
 Set-Location app
 flutter analyze
 flutter test
-flutter build web --release -t lib/main_emulator.dart
+flutter build web --release --no-pub --no-web-resources-cdn --no-wasm-dry-run --dart-define=SIGAP_BUILD=stage4 -t lib/main_emulator.dart
 flutter build apk --debug --target-platform android-arm64 -t lib/main_emulator.dart
 flutter build apk --release --target-platform android-arm64 -t lib/main_emulator.dart
 ```
@@ -186,7 +239,9 @@ build, an isolated profile and the local synthetic Auth test API. It exercises
 the FlutterFire gateway separately from widget tests. It simulates a failed
 submission, reopens the persisted queue and submits to local Firestore. It
 then claims and escalates the late alert, resolves the linked report, checks
-family visibility and submits a separate Caregiver report. Set `CHROME_EXECUTABLE`
+family visibility and submits a separate Caregiver report. It also exercises
+a referral, a Firestore refresh signal, the assigned reply, a saved card,
+final closure and invitation acceptance. Set `CHROME_EXECUTABLE`
 if Chrome is outside its default Windows location. Never distribute the test
 build as the app.
 

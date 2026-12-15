@@ -1,6 +1,6 @@
 # SigapLansia Flutter app
 
-For Stages 1–3, open the [local Firebase guide](../docs/FIREBASE_LOCAL.md).
+For Stages 1–4, open the [local Firebase guide](../docs/FIREBASE_LOCAL.md).
 The [emulator entry point](lib/main_emulator.dart) uses real local Auth,
 Functions and Firestore emulators. It is separate from the account picker.
 
@@ -10,7 +10,7 @@ This is the **local baseline**. From this directory, run `flutter pub get`,
 `flutter devices` and `flutter run -d <android-device-id>`. See the
 [repository guide](../README.md) for prerequisites and the full walkthrough.
 
-## Current demo access
+## Original account picker
 
 Select a synthetic account and accept local storage. No OTP is sent.
 The account picker is for local development only.
@@ -49,5 +49,8 @@ seven-day history, Kader metrics and simulated alerts to that entry point.
 The [follow-up screen](lib/src/missed_alerts/follow_up.dart) shows ownership,
 attempts, outcomes and the currently loaded seven days of observations.
 [Reports](lib/src/complaints/reports.dart) supports drafts, submission, tracking,
-Kader follow-up and direct closure. The referral workflow and a persistent
-offline emergency card remain scheduled for Stage 4.
+Kader follow-up and direct closure. [Assigned referrals](lib/src/complaints/referrals.dart)
+support a simulated coordination reply. [Emergency help](lib/src/emergency/)
+can open a previously synchronized card for the signed-in user.
+[Neighbor assignments](lib/src/volunteers/volunteers.dart) support verification,
+invitations and unlinking. See [Stage 4 tests](test/stage4_test.dart).

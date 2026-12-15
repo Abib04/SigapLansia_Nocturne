@@ -295,7 +295,7 @@ SigapLansia_Nocturne/
 | `posyandu_id` | `string` | Yes | `'posyandu_melati_gedongkiwo'` |
 | `volunteer_uid` | `string` | Yes | Target verified volunteer UID |
 | `cadre_uid` | `string` | Yes | Inviting cadre UID |
-| `distance_meters` | `int` | Yes | Approximate synthetic distance (e.g., `120`) |
+| `distance_meters` | `int` | Yes | Fixed demo value `120`. The prototype does not track a neighbor's location or use this value to assign anyone. |
 | `status` | `string` | Yes | `'pending' \| 'accepted' \| 'declined' \| 'cancelled'` |
 | `created_at` | `timestamp` | Yes | Server timestamp |
 | `responded_at` | `timestamp \| null` | No | Server timestamp |
@@ -335,6 +335,7 @@ themselves. Never trust client-supplied actor, role, timestamps, area or counter
 | `alerts` | Same-area cadres only. Never expose delivery metadata to Caregivers. | Scheduler creates; one owner can record attempts or resolve. Only the server changes push fields. |
 | `complaints` | Current linked Caregivers and area cadres. A simulated nurse uses a scoped projection of assigned referrals only. | Callables validate each transition, keep the original reporter and append actor and server time. |
 | `volunteer_invitations` | Same-area cadre or addressed, verified neighbor after consent. | Verify before inviting. Only the addressee may accept or decline. Cancellation and unlinking are cadre actions. |
+| `sync_hints/{uid}` | Own document only for an active, authorized account. | Server updates a timestamp when a report or assignment changes. The client reloads the scoped session. |
 | `danger_signs_ref` | Authorized users; the static guide and direct emergency launcher must not depend on a network read. | Seed only. |
 
 Deny direct client writes to protected records. Queue offline Daily Checks in a
@@ -443,11 +444,11 @@ escalation and competing invitation acceptances at two of three links.
 ## 8. Synthetic Seed Dataset Specification (Kelurahan Gedongkiwo, Yogyakarta)
 
 - **Posyandu Area:** `Posyandu Lansia Melati — Kelurahan Gedongkiwo, Kemantren Mantrijeron, Kota Yogyakarta` (`lat: -7.8172, lng: 110.3568` bounding box).
-- **Stage 1 fixtures:** 3 family and 2 neighbor Caregivers, 2 cadres and 1 simulated Puskesmas account. Use the [local emulator guide](FIREBASE_LOCAL.md). Each request prints a fresh code in the emulator terminal. The original device demo uses its own account picker.
-  1. **Family Caregiver:** Ratna Sari (`+628111000001`) has linked seniors including Siti Aminah (74) and Hendra (79). Clinical card examples remain later fixtures.
-  2. **Verified neighbor:** Bima Pratama (`+628111000002`) has two assigned seniors. The invitation workflow is planned for slice 5.
+- **Local workflow fixtures** include 3 family and 2 neighbor Caregivers, 2 cadres and 1 simulated Puskesmas account. Use the [local emulator guide](FIREBASE_LOCAL.md). Each request prints a fresh code in the emulator terminal. The original device demo uses its own account picker.
+  1. **Family Caregiver:** Ratna Sari (`+628111000001`) has linked seniors including Siti Aminah (74) and Hendra (79). Both have synthetic family-reported card data.
+  2. **Verified neighbor:** Bima Pratama (`+628111000002`) has two assigned seniors. The demo starts with a pending invitation for Lastri.
   3. **Posyandu cadre:** Dewi Kartika (`+628111000003`) and Rina Lestari (`+628111000005`) manage the same area for concurrency checks.
-  4. **Puskesmas (simulated):** Budi Santoso (`+628111000004`) has no access to the senior directory.
+  4. **Puskesmas (simulated):** Budi Santoso (`+628111000004`) sees Hendra's assigned referral and has no access to the senior directory.
 - **18 Synthetic Elder Profiles:**
   - **5 Lone Elders (`lives_alone: true`)** — 2 deliberately left unchecked today so `triggerDemoMissedCheckSweep` immediately generates **2 `P1` priority alerts**.
   - **13 Family-Assisted Elders (`lives_alone: false`)** — 12 checked today (with 7-day history), 1 unchecked today (generates **1 `P2` Alert**).

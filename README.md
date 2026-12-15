@@ -10,7 +10,7 @@ All examples use synthetic data. The local project has two entry points.
 
 | Entry point | What to try |
 | --- | --- |
-| [Stages 1–3 · Firebase emulators](docs/FIREBASE_LOCAL.md) · `app/lib/main_emulator.dart` | Sign in, consent, register users, record a Daily Check, claim an alert and close a linked complaint across 18 synthetic seniors. |
+| [Stages 1–4 · Firebase emulators](docs/FIREBASE_LOCAL.md) · `app/lib/main_emulator.dart` | Use 18 synthetic seniors to try onboarding, Daily Check, alert follow-up, referrals, offline cards and neighbor invitations. |
 | [Original device demo](app/README.md) · `app/lib/main.dart` | Select a synthetic account, submit a Daily Check and reopen seven days of local history. |
 
 The two datasets are separate. The emulator synchronizes checks with local
@@ -39,6 +39,18 @@ outcome. As Ratna, check **My reports → Resolved** for the timeline.
 The [walkthrough](docs/FIREBASE_LOCAL.md) also covers simultaneous claims,
 draft recovery, the safe outcome and the emergency panel. Use synthetic
 accounts only. Never place a call during a test.
+
+### Try Stage 4
+
+As Dewi, open Siti's pending complaint and save a follow-up. Refer it to
+the simulated Puskesmas. As Budi, open Siti's referral, review the seven
+days and send a coordination note. Check the reply as Ratna, then return
+as Dewi to record the outcome. Only a Kader can close the report.
+
+Ratna can edit the family-reported card and reopen a saved copy offline.
+Bima can accept the pending invitation for Lastri to reach three assignments.
+See the [walkthrough](docs/FIREBASE_LOCAL.md) for reset controls and the
+[UAT worksheet](docs/uat_report.md) for device evidence and participant tasks.
 
 ## Review guide
 
@@ -190,22 +202,24 @@ No clinical danger-sign catalog is shipped in this milestone.
 | 14 Dec 2026 | Fixed stale Caregiver access, interrupted Daily Checks, slow Kader registration and directory search after cancellation | [Eight regression tests](app/test/session_regression_test.dart) · [Local verification](docs/DEVELOPMENT_LOG.md). Physical phone retest pending. |
 | 14 Dec 2026 | Stage 3 Kader ownership, unreachable attempts, three alert outcomes, Caregiver reporting and direct complaint closure | [Case tests](functions/test/cases.integration.cjs) · [Flutter scenarios](app/test/cases_test.dart) · [Log](docs/DEVELOPMENT_LOG.md). Referral actions are scheduled for Stage 4. |
 | 14 Dec 2026 | Fixed both Kader emergency shortcuts during a pending save. The open panel now hides personal details when the session loses access. | [Regression tests](app/test/cases_test.dart) · [Local walkthrough](docs/FIREBASE_LOCAL.md) · [Verification](docs/DEVELOPMENT_LOG.md). |
+| 15 Dec 2026 | Stage 4 added simulated referrals and replies, offline emergency cards, neighbor verification, invitations, capacity checks and a gated demo reset. | [Flutter scenarios](app/test/stage4_test.dart) · [Emulator tests](functions/test/stage4.integration.cjs) · [Xiaomi run](docs/uat_report.md). Participant trials remain open. |
 
 **Judge 1 follow-up target:** at 16:00 WIB, an active elder without a check
 generates one alert. A cadre claims it, records contact and an observation,
 then closes it as safe, creates a linked complaint or opens emergency support.
 A late check leaves the alert open. The local app records ownership, attempts,
-the outcome and any linked complaint. Status updates use periodic refresh
-and a manual refresh button. Cloud deployment and push delivery remain open.
+the outcome and any linked complaint. Report and assignment changes can
+trigger a refresh through per-user Firestore signals. Timed and manual
+refresh remain available. Cloud deployment and push delivery remain open.
 
 **Final demo target:** 18 synthetic elders in Posyandu Melati, Gedongkiwo;
 English UI, OTP with authorized test numbers, scoped Firebase access, Android
-release and a Web fallback. Current local accounts are listed in the
-[app guide](app/README.md). Add verified release access, the semifinal design
+release and a Web fallback. Emulator accounts are listed in the
+[local guide](docs/FIREBASE_LOCAL.md). Add verified release access, the semifinal design
 link and deployment links only when ready to share.
 
-The [team schedule](docs/RUNDOWN.md) targets an integrated build on the test
-phone by Tuesday, 15 December at 20:00 WIB. Reserve 16–17 December for user
+The team installed T4-D2 on a Xiaomi M2007J20CG at 20:24 WIB on 15 December,
+after the [20:00 target](docs/RUNDOWN.md). Reserve 16–17 December for user
 and integration tests, fixes and regression checks. Have the final build ready
 by Friday morning, 18 December 2026. Rehearse, verify the links and submit by
 18:00 WIB, ahead of the 23:59 WIB cutoff. The 19 December final is pitch and demo only.
@@ -213,6 +227,17 @@ by Friday morning, 18 December 2026. Rehearse, verify the links and submit by
 Record actual work in the [daily evidence log](docs/DEVELOPMENT_LOG.md).
 Stage 1 was published on 13 December. After review, push each working day's
 changes with their description and actual publication date.
+
+## Known limitations
+
+Use the debug APK with the three USB port forwards in the [setup guide](docs/FIREBASE_LOCAL.md).
+The release APK uses development signing. Neither build includes a production
+backend. Local test codes and simulated notifications require the laptop.
+The offline cache is for synthetic records. It cannot receive remote access
+changes while disconnected. The six signs require clinical review before
+field use. The [technical checks](docs/uat_report.md) covered one Android phone
+and local laptop clients. Participant timing and usability are still unmeasured.
+Use the [rehearsal notes](docs/DEMO_SCRIPT.md) to keep the demo and deck aligned.
 
 ## Attribution and AI assistance
 

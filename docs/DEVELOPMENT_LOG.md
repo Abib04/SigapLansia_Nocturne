@@ -328,6 +328,92 @@ Retest both shortcuts and loss of access on a physical device before the
 demo. Review and publication are pending. Suggested commit subject
 `fix(emergency): keep help available during saves and hide revoked details`.
 
+## 15 December 2026 · Stage 4 integration on the local emulator
+
+**Scope** · Nocturne workspace, F4–F6 and F8, slices 4–5. Reliability, access
+control, usability and test evidence. On 14 December the team published
+five Stage 2–3 commits through [1e38411](https://github.com/Abib04/SigapLansia_Nocturne/commit/1e3841101e561398b3f1a4545df134ecc5937c98).
+The local branch and GitHub main matched at the start of Stage 4.
+
+- **F4** · [Server transitions](../functions/src/callables/referrals.ts) and
+  the [assigned inbox](../app/lib/src/complaints/referrals.dart) add the two
+  missing steps to the report timeline. The server captures seven dated
+  entries, reported medications and allergies. Only the assigned simulation
+  account may send a coordination note. Only a Kader may close the case.
+  Closure removes the snapshot from the simulation inbox. The referral
+  form and reply use the same simulation badge as the inbox.
+- **F5** · [Emergency help](../app/lib/src/emergency/help.dart) opens without
+  a server request and keeps the dialer shortcut available with no card.
+  [Local snapshots](../app/lib/src/emergency/card_cache.dart) follow the
+  signed-in account. A confirmed unlink removes the copy on refresh.
+  Only linked family members can change reported fields. The app offers a
+  reviewable WhatsApp draft for a saved family contact and a Maps shortcut.
+- **F6** · [Neighbor controls](../app/lib/src/volunteers/volunteers.dart)
+  and [transactional invitations](../functions/src/callables/volunteers.ts)
+  cover verification, decline, acceptance, cancellation and unlinking.
+  Sending and accepting both require the senior to live alone. The
+  server rechecks this if a Kader edits the profile after invitation.
+  Concurrent attempts must preserve one pending invitation per senior
+  and at most three active seniors per neighbor.
+- **F8** · [Workflow fixtures](../functions/src/seed/fixtures.ts) include
+  18 seniors, 15 checks today, two reports and one pending invitation.
+  [Demo reset](../functions/src/callables/demoControls.ts) requires an
+  authorized demo Kader, explicit opt-in and confirmation. Local drafts
+  and Auth accounts persist. [Firestore signals](../functions/src/triggers/sessionChanges.ts)
+  contain timestamps. Each client fetches its own authorized view.
+
+**Local verification** · Windows, Flutter 3.44.6, Dart 3.12.2, Node 24.11.1
+(runtime target 22), JDK 21 and Firebase CLI 15.4.0. See the
+[reproduction steps](FIREBASE_LOCAL.md) and [APK hashes](uat_report.md).
+
+| Check | Observed result |
+| --- | --- |
+| Flutter | Analysis clean. 60 tests passed, including nine [Stage 4 tests](../app/test/stage4_test.dart). Six supplemental local Stage 3 scenarios passed separately. |
+| Functions and rules | TypeScript compiled. 7 unit tests and 21 integration tests passed across access (3), Daily Check (6), cases (6) and [Stage 4](../functions/test/stage4.integration.cjs) (6). The final Stage 4 run included simultaneous invitations to the same senior, concurrent acceptance at 2/3 and access removal after closure. |
+| Chrome | The [FlutterFire test](../app/test/emulator_browser.dart) passed login, retry, sweep, alert follow-up, both closure paths, reply signal, saved card, invitation acceptance and logout. |
+| Packaging | Web release, ARM64 debug and ARM64 release built from `lib/main_emulator.dart`. Android reported Kotlin Gradle Plugin migration warnings and an unchecked Firestore plugin operation. Release signing uses development credentials. |
+
+The first Chrome run failed during Firestore initialization. The app now
+uses an explicit default demo Firebase app and checks its project ID.
+Regenerating the stale Web plugin registration included Firestore. Android
+USB clients also need port 8080 forwarded. The first Web compilation
+overlapped the eligibility filter edit. A clean Web compilation with
+the Stage 4 build flag included the new filter. Both final APKs and
+the Web bundle were checked for the updated empty-state text.
+
+### Evening device verification and reset fix
+
+At 20:24 WIB, 24 minutes after the target, the T4-D2 debug build installed
+over the previous Xiaomi M2007J20CG build without clearing app data. The
+[Android 12 engineering run](uat_report.md) covered all three roles and
+both Caregiver subtypes. The final dashboard showed 15/18 checks and two
+reports after reset.
+
+**Finding and fix** · A reset left five simulated deliveries, including a
+visible family reminder. [Fixture reset](../functions/src/seed/fixtures.ts)
+now deletes simulated deliveries for the pilot's recipients and signals
+their clients. The [regression](../functions/test/stage4.integration.cjs)
+confirmed unrelated records survive. After the second Kader test account
+activated, the local dispatcher accepted all three new alerts.
+
+TypeScript compiled. All 7 unit tests and 7 Stage 4 integration tests
+passed on the evening recheck. Across the day, 60 Flutter tests, 7 backend
+unit tests and 22 integration tests passed, plus 6 supplemental Flutter
+regressions. The Chrome scenario and device exercises are separate.
+The fix changed only the server and tests. Both APK hashes stayed unchanged.
+
+**Remaining evidence** · Run the [participant trials](uat_report.md) and
+time the tasks. Verify the automatic 16:00 WIB sweep separately. No calls
+or messages were sent. No cloud deployment, production signing or live
+FCM delivery was performed. The [rehearsal draft](DEMO_SCRIPT.md) uses
+the manual demo sweep.
+
+**Contribution and publication** · Codex assisted with implementation,
+tests, device operation and documentation. The team authorized publication
+to main on 15 December. The commits cover server access, demo fixtures,
+Flutter features, client tests, the reset fix and device evidence.
+Record the verified public head in the next substantive log update.
+
 ## Remaining daily targets (WIB, planned)
 
 The [team rundown](RUNDOWN.md) contains time blocks, screen IDs, acceptance
