@@ -93,16 +93,26 @@ export async function writeFixtures(db: Firestore, tx: Transaction, extended: bo
       const rows = await tx.get(db.collection(name).where("posyandu_id", "==", area));
       for (const r of rows.docs) stale.add(r.ref.path);
     }
-    const neighbors = await tx.get(
-      db.collection("users").where("posyandu_id", "==", area).where("role", "==", "neighbor"),
-    );
-    for (const r of neighbors.docs) {
+    // Local notifications are keyed by the alert or reminder, not the area.
+    // Restrict cleanup to simulated deliveries for this pilot's recipients.
+    const members = await tx.get(db.collection("users").where("posyandu_id", "==", area));
+    const recipients = members.docs.map((r) => r.id);
+    for (let start = 0; start < recipients.length; start += 30) {
+      const deliveries = await tx.get(
+        db.collection("demo_notifications").where("recipient", "in", recipients.slice(start, start + 30)),
+      );
+      for (const delivery of deliveries.docs) {
+        if (delivery.get("simulated") === true) stale.add(delivery.ref.path);
+      }
+    }
+    for (const r of members.docs) {
+      tx.set(db.doc("sync_hints/" + r.id), { changed_at: FieldValue.serverTimestamp() });
+      if (r.get("role") !== "neighbor") continue;
       const fixture = ["neighbor1", "neighbor2"].includes(r.id);
       tx.update(r.ref, {
         assigned_elder_count: fixture ? 2 : 0,
         ...(fixture ? { verification_status: "verified" } : {}),
       });
-      tx.set(db.doc("sync_hints/" + r.id), { changed_at: FieldValue.serverTimestamp() });
     }
   }
   for (const [i] of elders.entries()) {

@@ -225,3 +225,30 @@ test("Only an authorized demo Kader can reset fixtures, and only with confirmati
   assert.equal(await access(family, "danger_signs_ref/DS01"), 200);
   assert.equal(await access(family, "danger_signs_ref/DS01", "PATCH"), 403);
 });
+
+test("Reset clears pilot reminders and alert deliveries without touching unrelated records", async (t) => {
+  const actor = await activate("+628111000003");
+  const parent = await activate("+628111000001");
+  if (!(await session(actor)).allow_reset) return t.skip("Demo reset disabled");
+  const { runJob } = require("../lib/jobs/schedule");
+  const notifications = db.collection("demo_notifications");
+  const outside = notifications.doc("reset_test_outside");
+  const unrelated = notifications.doc("reset_test_other");
+  t.after(async () => Promise.all([outside.delete(), unrelated.delete()]));
+  await outside.set({ recipient: "outside_pilot", simulated: true });
+  await unrelated.set({ recipient: "family1", simulated: false });
+  await call(actor, "resetDemoSeed", { confirmed: true });
+  await runJob(db, "morning", new Date());
+  assert.equal((await session(parent)).reminder, true);
+  await call(actor, "triggerDemoMissedCheckSweep");
+  await runJob(db, "retry", new Date());
+  const alert = (await session(actor)).alerts.find((a) => a.elder_id === "elder_1");
+  assert.equal(alert.push_status, "accepted");
+  const delivery = notifications.doc(alert.id);
+  assert.equal((await delivery.get()).exists, true);
+  await call(actor, "resetDemoSeed", { confirmed: true });
+  assert.equal((await session(parent)).reminder, false);
+  assert.equal((await delivery.get()).exists, false);
+  assert.equal((await outside.get()).exists, true);
+  assert.equal((await unrelated.get()).exists, true);
+});
