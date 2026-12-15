@@ -5,6 +5,7 @@ import { area, caregiverFields, elderFields, field, requireDemo, roles } from ".
 
 import { demoMode, readQueue } from "../engines/missedCheckEngine";
 import { readComplaints } from "../engines/complaintModel";
+import { readCards } from "../engines/cards";
 import { jakartaDateKey, readHistories } from "../engines/sevenDaySummary";
 
 export type Request = CallableRequest<Record<string, unknown>>;
@@ -51,8 +52,24 @@ export const getSession = onCall((request: Request) => db.runTransaction(async t
   const {name, role, phone} = data;
   const verified = data.verification_status === "verified";
   const profile = {uid, name, role, phone, active, verified};
-  if (!active || role === "nurse_simulated" || (role === "neighbor" && !verified)) {
+  if (!active || (role === "neighbor" && !verified)) {
     return {profile, elders: [], families: []};
+  }
+  if (role === "nurse_simulated") {
+    const assigned = await tx.get(db.collection("complaints").where("nurse_uid", "==", uid));
+    const referrals = [];
+    for (const row of assigned.docs) {
+      const report = row.data();
+      if (report.posyandu_id !== area || !report.referral_context || report.is_simulated_referral !== true ||
+          !["referred_to_nurse", "puskesmas_reply"].includes(report.status)) continue;
+      const senior = (await tx.get(elders.doc(documentId(report.elder_id)))).data();
+      if (senior?.active !== true || senior.posyandu_id !== area) continue;
+      referrals.push({
+        id: row.id, status: report.status, context: report.referral_context,
+        reply: report.nurse_notes, updated_ms: report.updated_at.toMillis(),
+      });
+    }
+    return {profile, elders: [], families: [], referrals: referrals.sort((a, b) => b.updated_ms - a.updated_ms)};
   }
   let query = elders.where("posyandu_id", "==", area).where("active", "==", true);
   if (role !== "cadre") {
@@ -62,6 +79,7 @@ export const getSession = onCall((request: Request) => db.runTransaction(async t
   const seniors = (await tx.get(query)).docs;
   const ids = seniors.map(doc => doc.id);
   const histories = await readHistories(db, tx, ids, today);
+  const cards = await readCards(db, tx, seniors.map(doc => doc.data()), today, histories);
   const complaints = await readComplaints(db, tx, ids);
   const contacts = new Map<string, string>();
   if (role === "cadre") {
@@ -83,8 +101,8 @@ export const getSession = onCall((request: Request) => db.runTransaction(async t
     const item = doc.data();
     const basic = {id: doc.id, history: histories.get(doc.id) ?? [], full_name: item.full_name, age: item.age, address: item.address,
       latitude: item.lat_lng?.latitude ?? null, longitude: item.lat_lng?.longitude ?? null,
-      lives_alone: item.lives_alone};
-    return role !== "cadre" ? basic : {...basic, gender: item.gender,
+      gender: item.gender, card: cards.get(doc.id), lives_alone: item.lives_alone};
+    return role !== "cadre" ? basic : {...basic, volunteer_uid: item.assigned_volunteer_uid ?? null,
       contact_phone: contacts.get(item.assigned_caregiver_uid ?? item.assigned_volunteer_uid) ?? null,
       family_linked: !!item.assigned_caregiver_uid};
   });
@@ -92,12 +110,35 @@ export const getSession = onCall((request: Request) => db.runTransaction(async t
     (await tx.get(users.where("posyandu_id", "==", area).where("role", "==", "family"))).docs
       .filter(doc => ["pending_activation", "active"].includes(doc.get("account_status")))
       .map(doc => ({uid: doc.id, name: doc.get("name"), phone: doc.get("phone")}));
+  const invitations = [];
+  if (role === "cadre" || role === "neighbor") {
+    const pending = db.collection("volunteer_invitations")
+      .where("posyandu_id", "==", area).where("status", "==", "pending");
+    const visible = role === "cadre" ? pending : pending.where("volunteer_uid", "==", uid);
+    for (const row of (await tx.get(visible)).docs) {
+      const item = row.data();
+      const senior = (await tx.get(elders.doc(item.elder_id))).data();
+      if (!senior?.active || senior.posyandu_id !== area || senior.assigned_volunteer_uid) continue;
+      invitations.push({
+        id: row.id, inviter: item.inviter, elder_name: senior.full_name, duties: item.duties,
+        ...(role === "cadre" ? {volunteer_uid: item.volunteer_uid, elder_id: item.elder_id} : {}),
+      });
+    }
+  }
   if (role === "cadre") {
     const alerts = await readQueue(db, tx, new Set(rows.map(row => row.id)));
-    return {profile, elders: rows, families, today, alerts, complaints, allow_demo: demoMode()};
+    const neighbors = (await tx.get(users.where("posyandu_id", "==", area).where("role", "==", "neighbor"))).docs
+      .filter(doc => ["pending_activation", "active"].includes(doc.get("account_status")))
+      .map(doc => ({
+        uid: doc.id, name: doc.get("name"), phone: doc.get("phone"),
+        verified: doc.get("verification_status") === "verified", count: doc.get("assigned_elder_count") ?? 0,
+      }));
+    return {profile, elders: rows, families, today, alerts, complaints, neighbors, invitations,
+      allow_demo: demoMode(),
+      allow_reset: demoMode() && process.env.DEMO_MODE === "true" && ["cadre1", "cadre2"].includes(uid)};
   }
   const reminder = await tx.get(db.doc("demo_notifications/reminder_" + uid + "_" + today));
-  return {profile, elders: rows, families, today, complaints, reminder: reminder.exists};
+  return {profile, elders: rows, families, today, complaints, invitations, reminder: reminder.exists};
 }));
 
 export const activateMyAccount = onCall((request: Request) => db.runTransaction(async tx => {

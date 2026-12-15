@@ -37,5 +37,17 @@ service cloud.firestore {
       allow get: if request.auth != null && request.auth.token.role == "cadre"
         && activeMember(resource.data.posyandu_id);
     }
+    match /sync_hints/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid
+        && activeMember('posyandu_melati_gedongkiwo');
+    }
+    match /danger_signs_ref/{code} {
+      allow get: if request.auth != null && activeMember('posyandu_melati_gedongkiwo');
+    }
+    match /volunteer_invitations/{id} {
+      allow get: if request.auth != null && activeMember(resource.data.posyandu_id)
+        && (request.auth.token.role == 'cadre' ||
+          (request.auth.token.role == 'neighbor' && resource.data.volunteer_uid == request.auth.uid));
+    }
   }
 }
