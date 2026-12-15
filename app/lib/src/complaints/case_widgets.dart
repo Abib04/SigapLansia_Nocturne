@@ -4,6 +4,24 @@ import '../access/session.dart';
 import '../domain/care.dart';
 import '../theme/app_theme.dart';
 
+class SimulatedWorkflowBadge extends StatelessWidget {
+  const SimulatedWorkflowBadge({super.key});
+  @override
+  Widget build(BuildContext context) => Card(
+    color: AppColors.secondaryContainer,
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Text(
+        'SIMULATED V1 WORKFLOW',
+        textAlign: TextAlign.center,
+        style: Theme.of(
+          context,
+        ).textTheme.labelLarge?.copyWith(color: AppColors.tertiary),
+      ),
+    ),
+  );
+}
+
 const categories = {
   'not_eating': 'Not eating',
   'cough_cold': 'Cough or cold',

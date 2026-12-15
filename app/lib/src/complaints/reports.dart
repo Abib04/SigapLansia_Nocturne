@@ -340,6 +340,8 @@ class ComplaintDetail extends StatefulWidget {
 
 class _ComplaintDetailState extends State<ComplaintDetail> {
   final notes = TextEditingController();
+  final reason = TextEditingController();
+  bool referring = false;
   bool visited = false;
   String? error;
   @override
@@ -349,6 +351,8 @@ class _ComplaintDetailState extends State<ComplaintDetail> {
     // A home-visit note must never become the final outcome by accident.
     if (oldWidget.report['status'] != widget.report['status']) {
       notes.clear();
+      reason.clear();
+      referring = false;
       visited = false;
       error = null;
     }
@@ -357,7 +361,28 @@ class _ComplaintDetailState extends State<ComplaintDetail> {
   @override
   void dispose() {
     notes.dispose();
+    reason.dispose();
     super.dispose();
+  }
+
+  Future<void> refer() async {
+    if (reason.text.trim().runes.length < 10) {
+      setState(
+        () => error = 'Enter at least 10 characters for the referral reason.',
+      );
+      return;
+    }
+    final result = await widget.access.perform('referComplaint', {
+      'complaint_id': widget.report['id'],
+      'reason': reason.text.trim(),
+    });
+    if (!mounted) return;
+    setState(
+      () => error = result == null
+          ? 'Referral unconfirmed. Refresh or retry.'
+          : null,
+    );
+    if (result != null) scrollHome(context);
   }
 
   Future<void> save(bool review) async {
@@ -417,10 +442,15 @@ class _ComplaintDetailState extends State<ComplaintDetail> {
               '${step['actor_name']} · ${clockWib(step['at_ms'])}',
               style: type.labelMedium,
             ),
-            if (step['status'] == 'puskesmas_reply')
-              const Text(
-                'SIMULATED V1 WORKFLOW — Coordination Triage Note (Not a Medical Diagnosis)',
-              ),
+            if (step['status'] == 'referred_to_nurse' &&
+                item['status'] == 'referred_to_nurse') ...[
+              const SimulatedWorkflowBadge(),
+              const Text('Puskesmas Mantrijeron'),
+            ],
+            if (step['status'] == 'puskesmas_reply') ...[
+              const SimulatedWorkflowBadge(),
+              const Text('Coordination Triage Note (Not a Medical Diagnosis)'),
+            ],
             if (step['status'] == 'follow_up' &&
                 item['home_visit_logged'] == true)
               const Text('Home visit logged'),
@@ -431,24 +461,49 @@ class _ComplaintDetailState extends State<ComplaintDetail> {
           ]),
         if (widget.access.session!.role == AccountRole.cadre &&
             (review || canClose)) ...[
-          Text(
-            review ? 'Record follow-up' : 'Close report',
-            style: type.titleLarge,
-          ),
-          if (review)
-            CheckboxListTile(
-              value: visited,
-              onChanged: (v) => setState(() => visited = v == true),
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Home visit completed'),
+          if (item['status'] == 'follow_up') ...[
+            OutlinedButton.icon(
+              icon: const Icon(Icons.forward_to_inbox_outlined),
+              label: Text(
+                referring ? 'Cancel referral' : 'Refer to Puskesmas Nurse',
+              ),
+              onPressed: () => setState(() {
+                referring = !referring;
+                error = null;
+              }),
             ),
-          const SizedBox(height: 12),
-          FactualNote(notes, review ? 'Follow-up notes' : 'Final outcome'),
-          Notice(error, failure: true),
-          FilledButton(
-            onPressed: () => save(review),
-            child: Text(review ? 'Save follow-up' : 'Resolve report'),
-          ),
+            const SizedBox(height: 12),
+          ],
+          if (referring) ...[
+            Text('Puskesmas Mantrijeron', style: type.titleLarge),
+            const SimulatedWorkflowBadge(),
+            const Text('Coordination Triage Note (Not a Medical Diagnosis)'),
+            const Text(
+              'Share the observations, seven dated checks, reported allergies and medications with the assigned nurse.',
+            ),
+            FactualNote(reason, 'Reason for referral'),
+            Notice(error, failure: true),
+            FilledButton(onPressed: refer, child: const Text('Send referral')),
+          ] else ...[
+            Text(
+              review ? 'Record follow-up' : 'Close report',
+              style: type.titleLarge,
+            ),
+            if (review)
+              CheckboxListTile(
+                value: visited,
+                onChanged: (v) => setState(() => visited = v == true),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Home visit completed'),
+              ),
+            const SizedBox(height: 12),
+            FactualNote(notes, review ? 'Follow-up notes' : 'Final outcome'),
+            Notice(error, failure: true),
+            FilledButton(
+              onPressed: () => save(review),
+              child: Text(review ? 'Save follow-up' : 'Resolve report'),
+            ),
+          ],
         ],
       ],
     );

@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../theme/app_theme.dart';
+import '../complaints/case_widgets.dart' show SimulatedWorkflowBadge;
+import '../emergency/help.dart';
 import 'dashboard.dart';
 import 'session.dart';
 
@@ -135,6 +137,13 @@ class AccessPage extends StatelessWidget {
                           ),
                         ),
                       ),
+                      if (access.session?.role != AccountRole.nurse)
+                        IconButton(
+                          tooltip: 'Emergency help and saved cards',
+                          color: AppColors.error,
+                          icon: const Icon(Icons.emergency_outlined),
+                          onPressed: () => showEmergency(context, access),
+                        ),
                       if (access.session?.active == true)
                         IconButton(
                           tooltip: 'Refresh',
@@ -197,24 +206,6 @@ class AccessPage extends StatelessWidget {
       ),
     );
   }
-}
-
-class SimulatedWorkflowBadge extends StatelessWidget {
-  const SimulatedWorkflowBadge({super.key});
-  @override
-  Widget build(BuildContext context) => Card(
-    color: AppColors.secondaryContainer,
-    child: Padding(
-      padding: const EdgeInsets.all(12),
-      child: Text(
-        'SIMULATED V1 WORKFLOW',
-        textAlign: TextAlign.center,
-        style: Theme.of(
-          context,
-        ).textTheme.labelLarge?.copyWith(color: AppColors.tertiary),
-      ),
-    ),
-  );
 }
 
 class LoginPanel extends StatefulWidget {

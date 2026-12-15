@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../daily/check_panel.dart';
 import '../complaints/reports.dart';
+import '../complaints/referrals.dart';
+import '../volunteers/volunteers.dart';
+import '../emergency/help.dart';
 import '../complaints/case_widgets.dart';
 import '../missed_alerts/follow_up.dart';
 import '../daily/outbox.dart';
@@ -54,6 +57,8 @@ class _DashboardState extends ConsumerState<Dashboard>
   }
 
   Timer? tick;
+  StreamSubscription<void>? changes;
+  Timer? debounce;
   String day = jakartaDateKey(DateTime.now());
 
   @override
@@ -61,6 +66,20 @@ class _DashboardState extends ConsumerState<Dashboard>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     configure();
+    final gateway = widget.access.gateway;
+    if (gateway is SessionSource) {
+      changes = (gateway as SessionSource)
+          .changes(widget.access.session!.uid)
+          .listen(
+            (_) {
+              debounce?.cancel();
+              debounce = Timer(const Duration(milliseconds: 300), refreshHome);
+            },
+            onError: (Object _) {
+              /* The timed refresh remains available. */
+            },
+          );
+    }
   }
 
   @override
@@ -86,7 +105,9 @@ class _DashboardState extends ConsumerState<Dashboard>
         session,
         widget.access.gateway,
         ref.read(checkStorageProvider),
+        onSaved: widget.access.cacheCards,
         onAccessChanged: () {
+          widget.access.cacheCards();
           // The denial may cover an assignment or the entire account.
           unawaited(
             widget.access.refreshWhenIdle(
@@ -101,12 +122,49 @@ class _DashboardState extends ConsumerState<Dashboard>
     }
     tick = Timer.periodic(const Duration(seconds: 20), (timer) {
       retry();
-      if (reports || showQueue || timer.tick % 3 == 0) refreshHome();
+      if (session.role == AccountRole.nurse ||
+          reports ||
+          showQueue ||
+          timer.tick % 3 == 0) {
+        refreshHome();
+      }
     });
   }
 
   void changed() {
     if (mounted) setState(() {});
+  }
+
+  Future<void> resetDemo() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Reset synthetic demo?'),
+        content: const Text(
+          'Replace all Gedongkiwo demo seniors, checks, invitations, alerts and reports. Local drafts on other devices are not reset.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Reset demo'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+    final result = await widget.access.perform('resetDemoSeed', {
+      'confirmed': true,
+    });
+    if (!mounted || result == null) return;
+    setState(() {
+      search.clear();
+      saved = 'Demo reset · 18 seniors, 2 reports and 1 pending invitation.';
+    });
+    scrollHome(context);
   }
 
   void retry() {
@@ -140,6 +198,8 @@ class _DashboardState extends ConsumerState<Dashboard>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    changes?.cancel();
+    debounce?.cancel();
     tick?.cancel();
     outbox?.dispose();
     search.dispose();
@@ -351,6 +411,8 @@ class _DashboardState extends ConsumerState<Dashboard>
           ),
         ),
         const SizedBox(height: 20),
+        if (widget.access.cacheWarning != null)
+          Notice(widget.access.cacheWarning, failure: true),
         if (saved != null) ...[
           Semantics(
             liveRegion: true,
@@ -359,11 +421,9 @@ class _DashboardState extends ConsumerState<Dashboard>
           const SizedBox(height: 16),
         ],
         if (nurse) ...[
-          Text('Assigned referrals', style: type.headlineSmall),
-          const SizedBox(height: 12),
-          const _Empty(
-            text:
-                'No referrals in this simulation. Only cases sent to you by a Kader will appear here.',
+          ReferralInbox(
+            access: widget.access,
+            storage: ref.read(checkStorageProvider),
           ),
         ] else if (session.waiting)
           const _Empty(
@@ -384,6 +444,22 @@ class _DashboardState extends ConsumerState<Dashboard>
           ],
           if (cadre)
             CadreOverview(session: session, open: () => navigate(queue: true)),
+          if (cadre && session.allowReset)
+            ExpansionTile(
+              title: const Text('Demo controls'),
+              children: [
+                TextButton(
+                  onPressed: () => navigate(queue: true),
+                  child: const Text('Open the 16:00 WIB demo sweep'),
+                ),
+                TextButton(
+                  onPressed: resetDemo,
+                  child: const Text('Reset Synthetic Gedongkiwo Demo State'),
+                ),
+              ],
+            ),
+          if (cadre || session.role == AccountRole.neighbor)
+            Volunteers(widget.access, key: ValueKey(session.uid)),
           OutlinedButton.icon(
             onPressed: () => openReports(),
             icon: const Icon(Icons.inbox_outlined),
@@ -443,6 +519,8 @@ class _DashboardState extends ConsumerState<Dashboard>
                 outbox: outbox,
                 onOpen: (next) => navigate(senior: elder, next: next),
                 onReport: () => openReports(seniorId: elder['id']),
+                onCard: () =>
+                    showEmergency(context, widget.access, elderId: elder['id']),
                 onEdit: cadre ? () => edit(EditMode.senior, elder) : null,
               ),
             ),
@@ -477,12 +555,14 @@ class _SeniorCard extends StatelessWidget {
     required this.outbox,
     required this.onOpen,
     required this.onReport,
+    required this.onCard,
     this.onEdit,
   });
   final DailyOutbox? outbox;
   final String day;
   final ValueChanged<DailyPage> onOpen;
   final VoidCallback onReport;
+  final VoidCallback onCard;
   final Data elder;
   final VoidCallback? onEdit;
 
@@ -590,6 +670,11 @@ class _SeniorCard extends StatelessWidget {
                     icon: const Icon(Icons.note_add_outlined),
                     label: const Text('Report complaint'),
                   ),
+                TextButton.icon(
+                  onPressed: onCard,
+                  icon: const Icon(Icons.contact_emergency_outlined),
+                  label: const Text('Emergency card'),
+                ),
                 if (elder['latitude'] != null && elder['longitude'] != null)
                   TextButton.icon(
                     onPressed: () => openMap(context),

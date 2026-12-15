@@ -61,12 +61,14 @@ class DailyOutbox extends ChangeNotifier {
     this.storage, {
     DateTime Function()? clock,
     this.onAccessChanged,
+    this.onSaved,
   }) : clock = clock ?? DateTime.now;
   final AccessSession session;
   final AccessGateway gateway;
   final CheckStorage storage;
   final DateTime Function() clock;
   final VoidCallback? onAccessChanged;
+  final VoidCallback? onSaved;
   String get today => jakartaDateKey(clock());
   String get _prefix => 'sigap.v2.outbox.${session.uid}.';
   String key(String id, String day) => '$_prefix$id.$day';
@@ -184,6 +186,7 @@ class DailyOutbox extends ChangeNotifier {
             throw StateError('Mismatched day');
           }
           session.recordCheck(senior, saved);
+          onSaved?.call();
           if (response['duplicate'] == true) {
             messages[token] =
                 'Already checked. Showing the original entry. Your answers did not replace it.';

@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
+import '../emergency/card_cache.dart';
+import '../daily/outbox.dart' show checkStorageProvider;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 typedef Data = Map<String, dynamic>;
@@ -51,7 +54,15 @@ class AccessSession {
         blocked: true,
       ),
     };
+    if (active && role == AccountRole.nurse) {
+      referrals.addAll(
+        ((data['referrals'] ?? []) as List).map((r) => Data.from(r as Map)),
+      );
+    }
     if (active && role != AccountRole.nurse && !waiting) {
+      invitations.addAll(
+        ((data['invitations'] ?? []) as List).map((r) => Data.from(r as Map)),
+      );
       elders.addAll(
         (data['elders'] as List).map((row) => Data.from(row as Map)),
       );
@@ -66,6 +77,10 @@ class AccessSession {
         ),
       );
       if (role == AccountRole.cadre) {
+        allowReset = data['allow_reset'] == true;
+        neighbors.addAll(
+          ((data['neighbors'] ?? []) as List).map((r) => Data.from(r as Map)),
+        );
         allowDemo = data['allow_demo'] == true;
         alerts.addAll(
           ((data['alerts'] ?? []) as List).map((row) => Data.from(row as Map)),
@@ -78,7 +93,9 @@ class AccessSession {
   }
   late final String uid, name, phone;
   bool reminder = false, allowDemo = false;
-  final List<Data> alerts = [], complaints = [];
+  bool allowReset = false;
+  final List<Data> neighbors = [], invitations = [];
+  final List<Data> alerts = [], complaints = [], referrals = [];
   Data? elder(String id) => elders.where((row) => row['id'] == id).firstOrNull;
   late final AccountRole role;
   late final bool active, verified;
@@ -105,6 +122,11 @@ class AccessSession {
   }
 }
 
+abstract interface class SessionSource {
+  String? get signedUid;
+  Stream<void> changes(String uid);
+}
+
 abstract interface class AccessGateway {
   Future<bool> connect();
   Future<VerifyCode?> requestCode(String phone);
@@ -117,13 +139,60 @@ final gatewayProvider = Provider<AccessGateway>(
 );
 
 final accessProvider = Provider((ref) {
-  final controller = AccessController(ref.watch(gatewayProvider));
+  final controller = AccessController(
+    ref.watch(gatewayProvider),
+    cache: CardCache(ref.watch(checkStorageProvider)),
+  );
   ref.onDispose(controller.dispose);
   return controller;
 });
 
 class AccessController extends ChangeNotifier {
-  AccessController(this.gateway);
+  AccessController(this.gateway, {this.cache});
+  final CardCache? cache;
+  String? get signedUid => gateway is SessionSource
+      ? (gateway as SessionSource).signedUid
+      : session?.uid;
+  bool offline = false;
+  String? cacheWarning;
+  bool _disposed = false;
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  void cacheCards() {
+    final s = session;
+    if (s == null || cache == null || _disposed) return;
+    unawaited(
+      cache!
+          .replace(s.uid, s.elders)
+          .then(
+            (_) {
+              if (!_disposed && session == s && cacheWarning != null) {
+                cacheWarning = null;
+                notifyListeners();
+              }
+            },
+            onError: (Object _) {
+              if (!_disposed && session == s) {
+                cacheWarning = 'Card storage unavailable. Retry with Refresh.';
+                notifyListeners();
+              }
+            },
+          ),
+    );
+  }
+
+  void forgetCards() {
+    final uid = session?.uid ?? signedUid;
+    if (uid != null && cache != null) {
+      unawaited(cache!.replace(uid, []).catchError((Object _) {}));
+    }
+    cacheWarning = null;
+  }
+
   final AccessGateway gateway;
   AccessSession? session;
   bool busy = false;
@@ -140,10 +209,12 @@ class AccessController extends ChangeNotifier {
     } on AccessError catch (failure) {
       error = failure.message;
       if (failure.blocked) {
+        forgetCards();
         session = null;
         path = '/help';
       }
     } catch (_) {
+      offline = true;
       error =
           'Could not connect. Check the local Firebase emulators and the USB connection if using a phone, then retry.';
     } finally {
@@ -167,6 +238,12 @@ class AccessController extends ChangeNotifier {
       return;
     }
     session = next;
+    offline = false;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    for (final row in next.elders) {
+      row['synced_ms'] = now;
+    }
+    cacheCards();
     path = next.active ? next.role.path : '/consent';
   }
 
@@ -183,12 +260,14 @@ class AccessController extends ChangeNotifier {
     } on AccessError catch (failure) {
       if (busy || previous != session) return;
       if (failure.blocked) {
+        forgetCards();
         session = null;
         path = '/help';
       }
       error = failure.message;
     } catch (_) {
       if (busy || previous != session || !canApply()) return;
+      offline = true;
       error =
           'Refresh unavailable. Showing the last session. Use Refresh to retry.';
     } finally {
@@ -231,6 +310,7 @@ class AccessController extends ChangeNotifier {
   }
 
   Future<void> signOut() => run(() async {
+    forgetCards();
     session = null;
     path = '/help';
     await gateway.signOut();

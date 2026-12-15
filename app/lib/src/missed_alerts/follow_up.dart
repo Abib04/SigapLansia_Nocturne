@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../access/session.dart';
+import '../emergency/help.dart';
 import '../complaints/case_widgets.dart';
 import '../daily/check_panel.dart';
 import '../daily/outbox.dart';
@@ -105,108 +106,6 @@ class AlertContacts extends StatelessWidget {
       ],
     );
   }
-}
-
-Future<void> _emergency(
-  BuildContext context,
-  AccessController access,
-  String alertId,
-  String elderId,
-) {
-  // The modal lives on a separate route. Keep IDs, never a snapshot of the senior.
-  final uid = access.session?.uid;
-  Data? currentSenior() {
-    final session = access.session;
-    if (session == null ||
-        session.uid != uid ||
-        !session.active ||
-        session.role != AccountRole.cadre) {
-      return null;
-    }
-    final hasAlert = session.alerts.any(
-      (row) => row['id'] == alertId && row['elder_id'] == elderId,
-    );
-    return hasAlert ? session.elder(elderId) : null;
-  }
-
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    builder: (sheet) => FractionallySizedBox(
-      heightFactor: 0.9,
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: ListenableBuilder(
-                  listenable: access,
-                  builder: (context, _) {
-                    final senior = currentSenior();
-                    final today = jakartaDateKey(DateTime.now());
-                    return ListView(
-                      children: [
-                        Text(
-                          'Emergency help',
-                          style: Theme.of(sheet).textTheme.headlineMedium,
-                        ),
-                        const SizedBox(height: 12),
-                        if (senior == null)
-                          const Text('Senior details are no longer available.')
-                        else ...[
-                          Text(
-                            senior['full_name'],
-                            style: Theme.of(sheet).textTheme.titleLarge,
-                          ),
-                          Text(senior['address']),
-                          AlertContacts(senior),
-                          if (senior['contact_phone'] == null)
-                            const Text('No active Caregiver number available.'),
-                          const SizedBox(height: 12),
-                          Text(
-                            'Seven-day card',
-                            style: Theme.of(sheet).textTheme.titleLarge,
-                          ),
-                          const Text(
-                            'Last loaded observations · WIB. No live connection required to view this card.',
-                          ),
-                          const SizedBox(height: 12),
-                          for (final day in daysEnding(today))
-                            RecordCard(
-                              day: day,
-                              record: savedCheck(senior, day),
-                              waiting: false,
-                            ),
-                        ],
-                      ],
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 8),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(backgroundColor: AppColors.error),
-                icon: const Icon(Icons.phone_outlined),
-                label: const Text('Open dialer · PSC 119'),
-                onPressed: () => _open(
-                  sheet,
-                  Uri.parse('tel:119'),
-                  'Dialer unavailable. PSC 119.',
-                ),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(sheet),
-                child: const Text('Back to alert'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
 }
 
 class MissedCheckFollowUpSheet extends StatefulWidget {
@@ -319,8 +218,12 @@ class _FollowUpState extends State<MissedCheckFollowUpSheet> {
     final type = Theme.of(context).textTheme;
     final alert = widget.alert, senior = widget.senior;
     final busy = widget.access.busy;
-    void help() =>
-        _emergency(context, widget.access, alert['id'], senior['id']);
+    void help() => showEmergency(
+      context,
+      widget.access,
+      alertId: alert['id'],
+      elderId: senior['id'],
+    );
     final owned =
         alert['status'] == 'acknowledged' &&
         alert['acknowledged_by_uid'] == widget.access.session!.uid;

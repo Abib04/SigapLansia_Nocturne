@@ -1,12 +1,22 @@
 import 'dart:async';
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'emulator_callable.dart';
 import 'session.dart';
 
-class EmulatorGateway implements AccessGateway {
+class EmulatorGateway implements AccessGateway, SessionSource {
+  late final FirebaseFirestore store;
+  @override
+  String? get signedUid => _ready ? auth.currentUser?.uid : null;
+  @override
+  Stream<void> changes(String uid) => store
+      .doc('sync_hints/$uid')
+      .snapshots()
+      .where((doc) => doc.exists && !doc.metadata.isFromCache)
+      .map((_) {});
   late FirebaseAuth auth;
   final bool _android =
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -16,7 +26,14 @@ class EmulatorGateway implements AccessGateway {
   @override
   Future<bool> connect() async {
     if (!_ready) {
-      final app = await Firebase.initializeApp(demoProjectId: emulatorProject);
+      // Firestore also consults the default app when registering its delegate.
+      final app = await Firebase.initializeApp(
+        name: '[DEFAULT]',
+        demoProjectId: emulatorProject,
+      );
+      if (app.options.projectId != emulatorProject) {
+        throw StateError('A local demo project is required.');
+      }
       auth = FirebaseAuth.instanceFor(app: app);
       await auth.useAuthEmulator(
         emulatorHost,
@@ -24,6 +41,13 @@ class EmulatorGateway implements AccessGateway {
         automaticHostMapping: false,
       );
       await auth.setSettings(appVerificationDisabledForTesting: true);
+      store = FirebaseFirestore.instanceFor(app: app);
+      if (!kIsWeb) store.settings = const Settings(persistenceEnabled: true);
+      store.useFirestoreEmulator(
+        emulatorHost,
+        8080,
+        automaticHostMapping: false,
+      );
       if (!_android) {
         functions = FirebaseFunctions.instanceFor(app: app);
         functions.useFunctionsEmulator(
