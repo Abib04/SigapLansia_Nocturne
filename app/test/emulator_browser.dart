@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:sigaplansia/src/access/firebase_gateway.dart';
 import 'package:sigaplansia/src/access/session.dart';
 import 'package:sigaplansia/src/daily/outbox.dart';
+import 'package:sigaplansia/src/emergency/card_cache.dart';
 
 class TestConnection extends EmulatorGateway {
   bool disconnect = false;
@@ -154,6 +155,78 @@ Future<void> main() async {
     final inbox = await login(gateway, mobile);
     if (!inbox.complaints.any((row) => row['status'] == 'pending_review')) {
       throw StateError('Missing Kader report');
+    }
+    stage = 'refer-to-puskesmas';
+    await report(stage);
+    final id = inbox.complaints.firstWhere(
+      (row) => row['status'] == 'pending_review',
+    )['id'];
+    await gateway.call('followUpComplaint', {
+      'complaint_id': id,
+      'notes': 'Family requested contact.',
+      'home_visit': false,
+    });
+    await gateway.call('referComplaint', {
+      'complaint_id': id,
+      'reason': 'Coordinate a family visit.',
+    });
+    final nurse = await login(gateway, '+628111000004');
+    if (nurse.elders.isNotEmpty ||
+        nurse.referrals.single['id'] != id ||
+        (nurse.referrals.single['context']['history'] as List).length != 7) {
+      throw StateError('Referral projection');
+    }
+    stage = 'coordination-reply';
+    await report(stage);
+    final changes = gateway
+        .changes(nurse.uid)
+        .first
+        .timeout(const Duration(seconds: 18));
+    await gateway.call('replyToReferral', {
+      'complaint_id': id,
+      'reply': 'contact',
+    });
+    await changes;
+    final familyReply = await login(gateway, '+628111000001');
+    if (!familyReply.complaints.any(
+      (r) => r['id'] == id && r['status'] == 'puskesmas_reply',
+    )) {
+      throw StateError('Reply not visible');
+    }
+    stage = 'saved-card';
+    await report(stage);
+    await CardCache(
+      LocalCheckStorage(),
+    ).replace(familyReply.uid, familyReply.elders);
+    final cards = await CardCache(LocalCheckStorage()).read(familyReply.uid);
+    if ((cards.first['card']['seven_day_summary'] as List).length != 7) {
+      throw StateError('Missing local card');
+    }
+    await login(gateway, mobile);
+    await gateway.call('resolveComplaint', {
+      'complaint_id': id,
+      'notes': 'Visit time confirmed.',
+    });
+    stage = 'neighbor-invitation';
+    await report(stage);
+    final invitation = await gateway.call('sendVolunteerInvitation', {
+      'uid': 'neighbor1',
+      'elder_id': 'elder_18',
+    });
+    final neighbor = await login(gateway, '+628111000002');
+    if (neighbor.elders.length != 2 ||
+        neighbor.invitations.single['id'] != invitation['invitation_id']) {
+      throw StateError('Invitation unavailable');
+    }
+    await gateway.call('respondVolunteerInvitation', {
+      'invitation_id': invitation['invitation_id'],
+      'response': 'accept',
+    });
+    if (AccessSession.fromData(
+          await gateway.call('getSession'),
+        ).elders.length !=
+        3) {
+      throw StateError('Missing assignment');
     }
     stage = 'logout';
     await report(stage);
