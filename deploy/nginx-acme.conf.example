@@ -1,0 +1,12 @@
+# Only for a dedicated API hostname on Nginx. Replace api.example.org.
+# Leave this virtual host enabled for HTTP-01 renewals.
+server {
+    listen 80;
+    server_name api.example.org;
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/sigaplansia-acme;
+        default_type text/plain;
+        try_files $uri =404;
+    }
+    location / { return 404; }
+}

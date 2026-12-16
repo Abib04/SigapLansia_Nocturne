@@ -5,6 +5,10 @@
   "engines": { "node": "22" },
   "scripts": {
     "build": "tsc",
+    "start": "node lib/vps/server.js",
+    "provision": "node lib/vps/provision.js",
+    "vps-test": "node --test test/vps.integration.cjs",
+    "pack:vps": "npm run build && node ../deploy/pack.cjs",
     "test": "node --test test/*.test.cjs",
     "seed": "node lib/seed/gedongkiwoSeedData.js",
     "preintegration": "npm run seed",

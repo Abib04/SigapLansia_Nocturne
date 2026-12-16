@@ -1,0 +1,21 @@
+[Unit]
+Description=Provision configured SigapLansia synthetic pilot accounts once
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+WorkingDirectory=/opt/sigaplansia/current/functions
+Environment=NODE_ENV=production
+EnvironmentFile=/etc/sigaplansia/server.env
+EnvironmentFile=/etc/sigaplansia/pilot.env
+LoadCredential=firebase-admin.json:/etc/sigaplansia/firebase-admin.json
+Environment=GOOGLE_APPLICATION_CREDENTIALS=%d/firebase-admin.json
+ExecStart=/usr/bin/node --max-old-space-size=160 lib/vps/provision.js
+MemoryMax=320M
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+UMask=0077
