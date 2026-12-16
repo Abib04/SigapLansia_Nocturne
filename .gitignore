@@ -4,6 +4,12 @@
 !.env.example
 **/service-account*.json
 **/*serviceAccount*.json
+**/*firebase-adminsdk*.json
+**/firebase-admin.json
+deploy/server.env
+deploy/pilot.env
+**/*.pem
+**/*.key
 **/key.properties
 **/*.jks
 **/*.keystore
@@ -25,3 +31,6 @@ functions/lib/
 **/node_modules/
 **/google-services.json
 **/GoogleService-Info.plist
+/app/firebase.json
+/app/lib/firebase_options.dart
+/app/lib/main_cloud.dart

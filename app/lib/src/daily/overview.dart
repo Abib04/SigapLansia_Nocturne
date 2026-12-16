@@ -213,8 +213,10 @@ class _MissedCheckQueueScreenState extends State<MissedCheckQueueScreen> {
             ),
           ),
         const SizedBox(height: 12),
-        const Text(
-          'Notifications are simulated locally. A late check does not close an alert.',
+        Text(
+          widget.access.gateway.isCloud
+              ? 'A late check does not close an alert.'
+              : 'Notifications are simulated locally. A late check does not close an alert.',
         ),
       ],
     );
@@ -237,7 +239,8 @@ class _AlertRow extends StatelessWidget {
     final type = Theme.of(context).textTheme;
     final high = alert['priority_rank'] == 'P1';
     final record = savedCheck(senior, alert['date_key']);
-    final push = alert['push_status'] == 'accepted'
+    final simulated = alert['simulated_push'] != false;
+    final push = simulated && alert['push_status'] == 'accepted'
         ? 'accepted locally'
         : alert['push_status'];
     return Container(
@@ -271,7 +274,7 @@ class _AlertRow extends StatelessWidget {
           AlertContacts(senior),
           AlertAudit(alert),
           Text(
-            "Simulated push · $push (${alert['push_attempts']}/3)",
+            "${simulated ? 'Simulated push' : 'Push'} · $push (${alert['push_attempts']}/3)",
             style: type.labelMedium,
           ),
           if (record != null) ...[

@@ -23,6 +23,34 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        // Android may receive an FCM notification before the Flutter engine
+        // starts. Populate FirebaseInitProvider only for the cloud entry point.
+        if (project.findProperty("target")?.toString()?.substringAfterLast('/')
+                ?.substringAfterLast('\\') == "main_cloud.dart") {
+            val options = rootProject.file("../lib/firebase_options.dart").readText()
+                .substringAfter("static const FirebaseOptions android = FirebaseOptions(", "")
+                .substringBefore(");")
+            mapOf(
+                "google_app_id" to "appId",
+                "google_api_key" to "apiKey",
+                "gcm_defaultSenderId" to "messagingSenderId",
+                "project_id" to "projectId",
+                "google_storage_bucket" to "storageBucket",
+            ).forEach { (resource, field) ->
+                val value = Regex("""\b$field\s*:\s*['"]([^'"]+)['"]""")
+                    .find(options)?.groupValues?.get(1)
+                if (value != null) {
+                    resValue("string", resource, value)
+                } else {
+                    require(field == "storageBucket") { "Missing Android Firebase option $field" }
+                }
+            }
+        }
+    }
+
+    buildFeatures {
+        resValues = true
     }
 
     buildTypes {

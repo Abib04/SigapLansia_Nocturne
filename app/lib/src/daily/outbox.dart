@@ -15,6 +15,29 @@ abstract interface class CheckStorage {
   Future<void> remove(String key);
 }
 
+// Cloud drafts, cards and pending writes must never reuse emulator data.
+class ScopedCheckStorage implements CheckStorage {
+  ScopedCheckStorage(this.storage, this.namespace);
+  final CheckStorage storage;
+  final String namespace;
+
+  @override
+  Future<Map<String, String>> read(String prefix) async {
+    final values = await storage.read('$namespace$prefix');
+    return {
+      for (final row in values.entries)
+        row.key.substring(namespace.length): row.value,
+    };
+  }
+
+  @override
+  Future<void> put(String key, String value) =>
+      storage.put('$namespace$key', value);
+
+  @override
+  Future<void> remove(String key) => storage.remove('$namespace$key');
+}
+
 class LocalCheckStorage implements CheckStorage {
   final prefs = SharedPreferencesAsync();
   @override

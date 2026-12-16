@@ -3,58 +3,93 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'emulator_callable.dart';
+import 'device_push.dart';
 import 'session.dart';
 
-class EmulatorGateway implements AccessGateway, SessionSource {
-  late final FirebaseFirestore store;
+class EmulatorGateway extends FirebaseGateway {
+  EmulatorGateway() : super._emulator();
+}
+
+class FirebaseGateway
+    implements AccessGateway, SessionSource, DeviceNotifications {
+  FirebaseGateway._emulator() : _options = null;
+
+  FirebaseGateway.cloud(FirebaseOptions options) : _options = options {
+    if (options.projectId.isEmpty || options.projectId.startsWith('demo-')) {
+      throw ArgumentError('A registered Firebase project is required.');
+    }
+  }
+
+  final FirebaseOptions? _options;
+  static const _api = String.fromEnvironment('SIGAP_API_ORIGIN');
+  static const _push = bool.fromEnvironment('SIGAP_ENABLE_FCM');
+  @override
+  bool get isCloud => _options != null;
+  late FirebaseFirestore store;
   @override
   String? get signedUid => _ready ? auth.currentUser?.uid : null;
   @override
-  Stream<void> changes(String uid) => store
-      .doc('sync_hints/$uid')
-      .snapshots()
-      .where((doc) => doc.exists && !doc.metadata.isFromCache)
-      .map((_) {});
+  Stream<void> changes(String uid) {
+    if (isCloud) {
+      // VPS clients use authorized revision polling. Firestore can stay closed.
+      if (_push && _android) return FirebaseMessaging.onMessage.map((_) {});
+      return const Stream.empty();
+    }
+    return store
+        .doc('sync_hints/$uid')
+        .snapshots()
+        .where((doc) => doc.exists && !doc.metadata.isFromCache)
+        .map((_) {});
+  }
+
   late FirebaseAuth auth;
   final bool _android =
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
-  late final FirebaseFunctions functions;
+  late FirebaseFunctions functions;
   bool _ready = false;
 
   @override
   Future<bool> connect() async {
     if (!_ready) {
-      // Firestore also consults the default app when registering its delegate.
-      final app = await Firebase.initializeApp(
-        name: '[DEFAULT]',
-        demoProjectId: emulatorProject,
-      );
-      if (app.options.projectId != emulatorProject) {
-        throw StateError('A local demo project is required.');
+      // Keep initialization on the retryable startup screen in both modes.
+      final options = _options;
+      if (isCloud) vpsOrigin(_api);
+      final app = options == null
+          ? await Firebase.initializeApp(
+              name: '[DEFAULT]',
+              demoProjectId: emulatorProject,
+            )
+          : await Firebase.initializeApp(options: options);
+      if (app.options.projectId != (options?.projectId ?? emulatorProject) ||
+          (options != null && app.options.appId != options.appId)) {
+        throw StateError('Unexpected Firebase configuration.');
       }
       auth = FirebaseAuth.instanceFor(app: app);
-      await auth.useAuthEmulator(
-        emulatorHost,
-        9099,
-        automaticHostMapping: false,
-      );
-      await auth.setSettings(appVerificationDisabledForTesting: true);
-      store = FirebaseFirestore.instanceFor(app: app);
-      if (!kIsWeb) store.settings = const Settings(persistenceEnabled: true);
-      store.useFirestoreEmulator(
-        emulatorHost,
-        8080,
-        automaticHostMapping: false,
-      );
-      if (!_android) {
-        functions = FirebaseFunctions.instanceFor(app: app);
-        functions.useFunctionsEmulator(
+      if (!isCloud) {
+        store = FirebaseFirestore.instanceFor(app: app);
+        if (!kIsWeb) store.settings = const Settings(persistenceEnabled: true);
+        await auth.useAuthEmulator(
           emulatorHost,
-          functionsPort,
+          9099,
           automaticHostMapping: false,
         );
+        await auth.setSettings(appVerificationDisabledForTesting: true);
+        store.useFirestoreEmulator(
+          emulatorHost,
+          8080,
+          automaticHostMapping: false,
+        );
+        if (!_android) {
+          functions = FirebaseFunctions.instanceFor(app: app);
+          functions.useFunctionsEmulator(
+            emulatorHost,
+            functionsPort,
+            automaticHostMapping: false,
+          );
+        }
       }
       _ready = true;
     }
@@ -100,7 +135,17 @@ class EmulatorGateway implements AccessGateway, SessionSource {
         codeAutoRetrievalTimeout: (_) {},
       );
       return await pending.future.timeout(const Duration(seconds: 65));
-    } on FirebaseAuthException {
+    } on FirebaseAuthException catch (failure) {
+      if (isCloud) {
+        throw AccessError(switch (failure.code) {
+          'operation-not-allowed' =>
+            'Phone sign-in is not enabled. Contact the team.',
+          'too-many-requests' =>
+            'Too many attempts. Wait before requesting another code.',
+          _ =>
+            'Could not request a code. Check the number and internet connection, then retry.',
+        });
+      }
       throw const AccessError(
         'Could not request a code. Check the number and Auth emulator, then retry.',
       );
@@ -120,7 +165,13 @@ class EmulatorGateway implements AccessGateway, SessionSource {
   @override
   Future<Data> call(String action, [Data data = const {}]) async {
     try {
-      if (_android) {
+      if (isCloud) {
+        final token = await auth.currentUser?.getIdToken(
+          action == 'getSession' && !data.containsKey('if_revision'),
+        );
+        return postVpsCallable(_api, action, data, token);
+      }
+      if (!isCloud && _android) {
         final token = await auth.currentUser?.getIdToken(
           action == 'getSession',
         );
@@ -149,5 +200,35 @@ class EmulatorGateway implements AccessGateway, SessionSource {
   }
 
   @override
-  Future<void> signOut() => auth.signOut();
+  late final DevicePush? notifications = !isCloud || !_android || !_push
+      ? null
+      : DevicePush(
+          currentUid: () => signedUid,
+          permission: (prompt) async {
+            final messaging = FirebaseMessaging.instance;
+            final settings = prompt
+                ? await messaging.requestPermission()
+                : await messaging.getNotificationSettings();
+            return settings.authorizationStatus ==
+                AuthorizationStatus.authorized;
+          },
+          getToken: () => FirebaseMessaging.instance.getToken(),
+          updates: () => FirebaseMessaging.instance.onTokenRefresh,
+          sync: (token, enabled) async {
+            await call('updatePushDevice', {
+              'enabled': enabled,
+              'token': token,
+            });
+          },
+          deleteToken: () => FirebaseMessaging.instance.deleteToken(),
+        );
+
+  @override
+  Future<void> signOut() async {
+    try {
+      await notifications?.stop();
+    } finally {
+      await auth.signOut();
+    }
+  }
 }

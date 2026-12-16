@@ -14,6 +14,7 @@ import '../domain/care.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../theme/app_theme.dart';
 import 'registration.dart';
+import 'device_push.dart';
 import 'session.dart';
 
 class Dashboard extends ConsumerStatefulWidget {
@@ -72,6 +73,15 @@ class _DashboardState extends ConsumerState<Dashboard>
           .changes(widget.access.session!.uid)
           .listen(
             (_) {
+              if (mounted &&
+                  widget.access.notifications?.value == PushState.ready) {
+                // Never display raw push data or navigate around the role guard.
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('New notification. Check your dashboard.'),
+                  ),
+                );
+              }
               debounce?.cancel();
               debounce = Timer(const Duration(milliseconds: 300), refreshHome);
             },
@@ -190,6 +200,7 @@ class _DashboardState extends ConsumerState<Dashboard>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      unawaited(widget.access.notifications?.check());
       retry();
       refreshHome();
     }
@@ -411,6 +422,44 @@ class _DashboardState extends ConsumerState<Dashboard>
           ),
         ),
         const SizedBox(height: 20),
+        if (widget.access.notifications case final DevicePush push
+            when !nurse && !session.waiting)
+          ValueListenableBuilder<PushState>(
+            valueListenable: push,
+            builder: (context, state, _) => Semantics(
+              liveRegion: true,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Row(
+                  children: [
+                    Icon(
+                      state == PushState.ready
+                          ? Icons.notifications_active_outlined
+                          : Icons.notifications_none_outlined,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(switch (state) {
+                        PushState.idle ||
+                        PushState.checking => 'Checking notifications…',
+                        PushState.ready =>
+                          'Device registered for notifications',
+                        PushState.denied =>
+                          'Notifications off. Allow them in Android settings, then retry.',
+                        PushState.failed =>
+                          'Notification setup failed. Your dashboard still works.',
+                      }, style: type.bodyMedium),
+                    ),
+                    if (state == PushState.denied || state == PushState.failed)
+                      TextButton(
+                        onPressed: () => push.check(prompt: true),
+                        child: const Text('Retry'),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         if (widget.access.cacheWarning != null)
           Notice(widget.access.cacheWarning, failure: true),
         if (saved != null) ...[

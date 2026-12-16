@@ -1,0 +1,27 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'firebase_options.dart';
+import 'src/access/access_app.dart';
+import 'src/access/firebase_gateway.dart';
+import 'src/access/session.dart';
+import 'src/daily/outbox.dart';
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  final options = DefaultFirebaseOptions.currentPlatform;
+  runApp(
+    ProviderScope(
+      overrides: [
+        gatewayProvider.overrideWithValue(FirebaseGateway.cloud(options)),
+        checkStorageProvider.overrideWithValue(
+          ScopedCheckStorage(
+            LocalCheckStorage(),
+            'cloud.${options.projectId}.',
+          ),
+        ),
+      ],
+      child: const AccessApp(),
+    ),
+  );
+}

@@ -97,7 +97,9 @@ class _AccessAppState extends ConsumerState<AccessApp> {
   @override
   Widget build(BuildContext context) => MaterialApp.router(
     debugShowCheckedModeBanner: false,
-    title: 'SigapLansia · Local',
+    title: access.gateway.isCloud
+        ? 'SigapLansia · Cloud'
+        : 'SigapLansia · Local',
     theme: AppTheme.light,
     routerConfig: router,
   );
@@ -190,7 +192,9 @@ class AccessPage extends StatelessWidget {
                           ),
                           const SizedBox(height: 24),
                           Text(
-                            'Local emulator  •  Synthetic data only',
+                            access.gateway.isCloud
+                                ? 'Cloud demo  •  Synthetic data only'
+                                : 'Local emulator  •  Synthetic data only',
                             textAlign: TextAlign.center,
                             style: type.labelMedium,
                           ),
@@ -229,7 +233,7 @@ class _LoginPanelState extends State<LoginPanel> {
   }
 
   void send() => widget.access.run(() async {
-    final number = normalizeMobile(mobile.text);
+    final number = widget.access.loginNumber(mobile.text);
     final challenge = await widget.access.gateway.requestCode(number);
     if (challenge == null) {
       await widget.access.load();
@@ -251,6 +255,8 @@ class _LoginPanelState extends State<LoginPanel> {
   @override
   Widget build(BuildContext context) {
     final type = Theme.of(context).textTheme;
+    final isCloud = widget.access.gateway.isCloud;
+    final testLogin = widget.access.testLogin;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -273,22 +279,33 @@ class _LoginPanelState extends State<LoginPanel> {
           style: type.displaySmall,
         ),
         const SizedBox(height: 8),
-        Text(
-          verify == null
-              ? 'Sign in with the number registered by your Kader.'
-              : 'For $phone, use the six digits in the Auth emulator terminal. No SMS was sent.',
-          style: type.bodyLarge,
-        ),
+        Text(switch ((verify == null, testLogin, isCloud)) {
+          (true, true, _) => 'Use your Firebase test number, including +1.',
+          (true, false, _) =>
+            'Sign in with the number registered by your Kader.',
+          (false, true, _) =>
+            'Enter the six-digit test code set in Firebase for $phone.',
+          (false, false, true) =>
+            'Enter the six-digit verification code for $phone.',
+          _ =>
+            'For $phone, use the six digits in the Auth emulator terminal. No SMS was sent.',
+        }, style: type.bodyLarge),
         const SizedBox(height: 24),
         if (verify == null) ...[
           TextField(
             controller: mobile,
             keyboardType: TextInputType.phone,
-            autofillHints: const [AutofillHints.telephoneNumber],
-            decoration: const InputDecoration(
-              labelText: 'Mobile number',
-              hintText: '0811 1000 001',
-              prefixIcon: Icon(Icons.phone_outlined),
+            autofillHints: testLogin
+                ? null
+                : const [AutofillHints.telephoneNumber],
+            decoration: InputDecoration(
+              labelText: testLogin ? 'Test number' : 'Mobile number',
+              hintText: testLogin
+                  ? '+1 650 555 01xx'
+                  : isCloud
+                  ? '08xx xxxx xxxx'
+                  : '0811 1000 001',
+              prefixIcon: const Icon(Icons.phone_outlined),
             ),
           ),
           const SizedBox(height: 16),
@@ -296,40 +313,67 @@ class _LoginPanelState extends State<LoginPanel> {
             onPressed: send,
             child: const Text('Get verification code'),
           ),
-          const SizedBox(height: 24),
-          Card(
-            child: ExpansionTile(
-              title: const Text('Test numbers'),
-              subtitle: const Text('Fill in a synthetic number'),
-              shape: const Border(),
-              children: [
-                for (final (index, label) in [
-                  'Ratna · Family',
-                  'Bima · Neighbor',
-                  'Dewi · Kader',
-                  'Budi · Simulated Puskesmas',
-                  'Rina · Kader',
-                ].indexed)
-                  ListTile(
-                    title: Text(label),
-                    subtitle: Text('+62811100000${index + 1}'),
-                    trailing: const Icon(Icons.north_west_rounded),
-                    onTap: () => mobile.text = '+62811100000${index + 1}',
-                  ),
-              ],
+          if (testLogin && widget.access.pilotNumbers.length > 1) ...[
+            const SizedBox(height: 16),
+            Card(
+              child: ExpansionTile(
+                title: const Text('Demo phone numbers'),
+                subtitle: const Text(
+                  'Fill the number, then use its private test code. No SMS is sent.',
+                ),
+                shape: const Border(),
+                children: [
+                  for (final number in widget.access.pilotNumbers)
+                    ListTile(
+                      title: Text(number),
+                      trailing: const Icon(Icons.north_west_rounded),
+                      onTap: () {
+                        mobile.text = number;
+                        FocusScope.of(context).unfocus();
+                      },
+                    ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 16),
-          const Text(
-            'New here? Ask your Kader to register your number first.',
-            textAlign: TextAlign.center,
-          ),
+          ],
+          if (!isCloud) ...[
+            const SizedBox(height: 24),
+            Card(
+              child: ExpansionTile(
+                title: const Text('Test numbers'),
+                subtitle: const Text('Fill in a synthetic number'),
+                shape: const Border(),
+                children: [
+                  for (final (index, label) in [
+                    'Ratna · Family',
+                    'Bima · Neighbor',
+                    'Dewi · Kader',
+                    'Budi · Simulated Puskesmas',
+                    'Rina · Kader',
+                  ].indexed)
+                    ListTile(
+                      title: Text(label),
+                      subtitle: Text('+62811100000${index + 1}'),
+                      trailing: const Icon(Icons.north_west_rounded),
+                      onTap: () => mobile.text = '+62811100000${index + 1}',
+                    ),
+                ],
+              ),
+            ),
+          ],
+          if (!testLogin) ...[
+            const SizedBox(height: 16),
+            const Text(
+              'New here? Ask your Kader to register your number first.',
+              textAlign: TextAlign.center,
+            ),
+          ],
         ] else ...[
           TextField(
             key: const ValueKey('otp'),
             controller: otp,
             autofocus: true,
-            autofillHints: const [AutofillHints.oneTimeCode],
+            autofillHints: testLogin ? null : const [AutofillHints.oneTimeCode],
             keyboardType: TextInputType.number,
             inputFormatters: [
               FilteringTextInputFormatter.digitsOnly,

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../emergency/card_cache.dart';
+import 'device_push.dart';
 import '../daily/outbox.dart' show checkStorageProvider;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -38,6 +39,7 @@ enum AccountRole {
 
 class AccessSession {
   AccessSession.fromData(Data data) {
+    serverRevision = data['revision'] as String?;
     final profile = data['profile'] as Map;
     uid = profile['uid'] as String;
     name = profile['name'] as String;
@@ -92,6 +94,7 @@ class AccessSession {
     }
   }
   late final String uid, name, phone;
+  late final String? serverRevision;
   bool reminder = false, allowDemo = false;
   bool allowReset = false;
   final List<Data> neighbors = [], invitations = [];
@@ -128,6 +131,7 @@ abstract interface class SessionSource {
 }
 
 abstract interface class AccessGateway {
+  bool get isCloud;
   Future<bool> connect();
   Future<VerifyCode?> requestCode(String phone);
   Future<Data> call(String action, [Data data = const {}]);
@@ -138,17 +142,50 @@ final gatewayProvider = Provider<AccessGateway>(
   (ref) => throw StateError('Missing gateway'),
 );
 
+final cloudTestPhonesProvider = Provider<String>(
+  (ref) => const String.fromEnvironment('SIGAP_TEST_PHONES'),
+);
+
 final accessProvider = Provider((ref) {
   final controller = AccessController(
     ref.watch(gatewayProvider),
     cache: CardCache(ref.watch(checkStorageProvider)),
+    cloudTestPhones: ref.watch(cloudTestPhonesProvider),
   );
   ref.onDispose(controller.dispose);
   return controller;
 });
 
 class AccessController extends ChangeNotifier {
-  AccessController(this.gateway, {this.cache});
+  AccessController(this.gateway, {this.cache, String cloudTestPhones = ''})
+    : _testPhones = gateway.isCloud ? cloudTestPhones : '';
+
+  final String _testPhones;
+  bool get testLogin => _testPhones.isNotEmpty;
+  List<String> get pilotNumbers => _testPhones
+      .split(',')
+      .map((value) => value.trim())
+      .where((value) => RegExp(r'^\+165055501\d{2}$').hasMatch(value))
+      .toSet()
+      .toList();
+
+  DevicePush? get notifications => gateway is DeviceNotifications
+      ? (gateway as DeviceNotifications).notifications
+      : null;
+
+  String loginNumber(String input) {
+    if (!testLogin) return normalizeMobile(input);
+    // Restrict this build to explicitly configured, fictional NANPA numbers.
+    // Authorization and verification remain server-side.
+    final number = input.replaceAll(RegExp(r'[\s()\-]'), '');
+    if (!pilotNumbers.contains(number)) {
+      throw const AccessError(
+        'Enter the test number configured for this demo.',
+      );
+    }
+    return number;
+  }
+
   final CardCache? cache;
   String? get signedUid => gateway is SessionSource
       ? (gateway as SessionSource).signedUid
@@ -209,14 +246,16 @@ class AccessController extends ChangeNotifier {
     } on AccessError catch (failure) {
       error = failure.message;
       if (failure.blocked) {
+        unawaited(notifications?.stop());
         forgetCards();
         session = null;
         path = '/help';
       }
     } catch (_) {
       offline = true;
-      error =
-          'Could not connect. Check the local Firebase emulators and the USB connection if using a phone, then retry.';
+      error = gateway.isCloud
+          ? 'Could not connect to Firebase. Check your internet connection and retry. If this continues, contact the team.'
+          : 'Could not connect. Check the local Firebase emulators and the USB connection if using a phone, then retry.';
     } finally {
       busy = false;
       notifyListeners();
@@ -238,6 +277,14 @@ class AccessController extends ChangeNotifier {
       return;
     }
     session = next;
+    if (next.active && !next.waiting && next.role != AccountRole.nurse) {
+      unawaited(notifications?.start(next.uid));
+    } else if (current != null &&
+        current.active &&
+        !current.waiting &&
+        current.role != AccountRole.nurse) {
+      unawaited(notifications?.stop());
+    }
     offline = false;
     final now = DateTime.now().millisecondsSinceEpoch;
     for (final row in next.elders) {
@@ -253,13 +300,24 @@ class AccessController extends ChangeNotifier {
     final revision = previous._dailyRevision;
     _refreshing = true;
     try {
-      final next = AccessSession.fromData(await gateway.call('getSession'));
+      final response = await gateway.call('getSession', {
+        if (previous.serverRevision != null)
+          'if_revision': previous.serverRevision,
+      });
       if (busy || previous != session || !canApply()) return;
+      if (response['unchanged'] == true && previous.serverRevision != null) {
+        offline = false;
+        error = null;
+        notifyListeners();
+        return;
+      }
+      final next = AccessSession.fromData(response);
       _applySession(next, revision);
       error = null;
     } on AccessError catch (failure) {
       if (busy || previous != session) return;
       if (failure.blocked) {
+        unawaited(notifications?.stop());
         forgetCards();
         session = null;
         path = '/help';

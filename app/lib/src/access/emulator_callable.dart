@@ -25,23 +25,56 @@ AccessError? callableAccessError(String code, String? message) {
 // Android's native Functions SDK checks the demo app's placeholder API key
 // before sending the request. Use the callable protocol only on the local
 // emulator, still passing the signed-in user's Firebase ID token.
-Future<Data> postEmulatorCallable(
-  String action,
-  Data data,
-  String? token,
-) async {
-  if (token == null || token.isEmpty) {
-    throw const AccessError(
-      'Session unavailable. Sign in again.',
-      blocked: true,
-    );
-  }
+Future<Data> postEmulatorCallable(String action, Data data, String? token) {
   final uri = Uri(
     scheme: 'http',
     host: emulatorHost,
     port: functionsPort,
     pathSegments: [emulatorProject, 'us-central1', action],
   );
+  return _post(uri, data, token);
+}
+
+Uri vpsOrigin(String value) {
+  final uri = Uri.tryParse(value);
+  if (uri == null ||
+      uri.scheme != 'https' ||
+      uri.host.isEmpty ||
+      uri.userInfo.isNotEmpty ||
+      uri.hasQuery ||
+      uri.hasFragment ||
+      (uri.path.isNotEmpty && uri.path != '/') ||
+      uri.host.contains('%')) {
+    throw const AccessError(
+      'The secure API address is missing or invalid. Contact the team.',
+    );
+  }
+  return uri;
+}
+
+Future<Data> postVpsCallable(
+  String origin,
+  String action,
+  Data data,
+  String? token,
+) async {
+  if (!RegExp(r'^[a-zA-Z]+$').hasMatch(action)) {
+    throw ArgumentError('Invalid action');
+  }
+  return _post(
+    vpsOrigin(origin).replace(pathSegments: ['v1', action]),
+    data,
+    token,
+  );
+}
+
+Future<Data> _post(Uri uri, Data data, String? token) async {
+  if (token == null || token.isEmpty) {
+    throw const AccessError(
+      'Session unavailable. Sign in again.',
+      blocked: true,
+    );
+  }
   final request = http.Request('POST', uri)
     ..followRedirects = false
     ..headers['Content-Type'] = 'application/json'
@@ -73,7 +106,7 @@ Future<Data> postEmulatorCallable(
     }
     // Transport and transient server failures must stay retryable in DailyOutbox.
     throw http.ClientException(
-      'Invalid response from local Functions emulator.',
+      'Invalid response from the SigapLansia service.',
     );
   } finally {
     client.close();
