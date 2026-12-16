@@ -1,12 +1,16 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sigaplansia/src/access/access_app.dart';
+import 'package:sigaplansia/src/access/firebase_gateway.dart';
 import 'package:sigaplansia/src/access/session.dart';
 import 'package:sigaplansia/src/daily/outbox.dart';
 import 'support/check_storage.dart';
 
 class FakeGateway implements AccessGateway {
+  @override
+  bool isCloud = false;
   bool signedIn = false, active = false, verified = true, missing = false;
   String role = 'family';
   String? number;
@@ -59,7 +63,11 @@ class FakeGateway implements AccessGateway {
   Future<void> signOut() async => signedIn = false;
 }
 
-Future<void> start(WidgetTester tester, FakeGateway gateway) async {
+Future<void> start(
+  WidgetTester tester,
+  FakeGateway gateway, {
+  String testPhones = '',
+}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(360, 740);
   addTearDown(tester.view.resetPhysicalSize);
@@ -68,6 +76,7 @@ Future<void> start(WidgetTester tester, FakeGateway gateway) async {
     ProviderScope(
       overrides: [
         gatewayProvider.overrideWithValue(gateway),
+        cloudTestPhonesProvider.overrideWithValue(testPhones),
         checkStorageProvider.overrideWithValue(MemoryChecks()),
       ],
       child: const AccessApp(),
@@ -84,6 +93,126 @@ Future<void> tap(WidgetTester tester, String label) async {
 }
 
 void main() {
+  test('The cloud gateway rejects emulator configuration before startup', () {
+    const demo = FirebaseOptions(
+      apiKey: 'test',
+      appId: 'test',
+      messagingSenderId: 'test',
+      projectId: 'demo-sigaplansia',
+    );
+    expect(() => FirebaseGateway.cloud(demo), throwsArgumentError);
+    expect(EmulatorGateway().isCloud, isFalse);
+  });
+
+  test(
+    'Offline data stays isolated across emulator and cloud projects',
+    () async {
+      final local = MemoryChecks();
+      final cloud = ScopedCheckStorage(local, 'cloud.one.');
+      final other = ScopedCheckStorage(local, 'cloud.two.');
+      const key = 'sigap.v2.outbox.uid.check';
+      await local.put(key, 'local');
+      expect(await cloud.read('sigap.'), isEmpty);
+      await cloud.put(key, 'cloud');
+      expect(await cloud.read('sigap.'), {key: 'cloud'});
+      expect(await other.read('sigap.'), isEmpty);
+      await cloud.remove(key);
+      expect(await local.read('sigap.'), {key: 'local'});
+      expect(await cloud.read('sigap.'), isEmpty);
+    },
+  );
+
+  testWidgets(
+    'Cloud login omits emulator shortcuts and terminal instructions',
+    (tester) async {
+      final gateway = FakeGateway()..isCloud = true;
+      await start(tester, gateway);
+      expect(find.textContaining('Cloud demo'), findsOneWidget);
+      expect(find.text('Test numbers'), findsNothing);
+      await tester.enterText(find.byType(TextField), '08111000001');
+      await tap(tester, 'Get verification code');
+      expect(
+        find.textContaining('six-digit verification code'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('emulator'), findsNothing);
+      expect(gateway.signedIn, isFalse);
+    },
+  );
+
+  testWidgets(
+    'Cloud test login only sends a configured fictional number to Auth',
+    (tester) async {
+      final gateway = FakeGateway()..isCloud = true;
+      await start(tester, gateway, testPhones: '+16505550101');
+      expect(find.text('Test number'), findsOneWidget);
+      for (final input in ['+16505550102', '08111000001', '+16505550201']) {
+        await tester.enterText(find.byType(TextField), input);
+        await tap(tester, 'Get verification code');
+        expect(gateway.number, isNull);
+        expect(find.textContaining('configured for this demo'), findsOneWidget);
+      }
+      await tester.enterText(find.byType(TextField), '+1 (650) 555-0101');
+      await tap(tester, 'Get verification code');
+      expect(gateway.number, '+16505550101');
+      expect(find.textContaining('test code set in Firebase'), findsOneWidget);
+      expect(gateway.signedIn, isFalse);
+      await tester.enterText(find.byType(TextField), '000000');
+      await tap(tester, 'Verify and continue');
+      expect(gateway.signedIn, isFalse);
+      expect(find.text('Retry this code.'), findsOneWidget);
+    },
+  );
+
+  test(
+    'A demo allowlist cannot enable arbitrary phones or change local login',
+    () {
+      final cloud = AccessController(
+        FakeGateway()..isCloud = true,
+        cloudTestPhones:
+            '+16505550102, +16505550104,+16505550200,+628111000001',
+      );
+      final local = AccessController(
+        FakeGateway(),
+        cloudTestPhones: '+16505550102',
+      );
+      final normal = AccessController(FakeGateway()..isCloud = true);
+      addTearDown(cloud.dispose);
+      addTearDown(local.dispose);
+      addTearDown(normal.dispose);
+      expect(cloud.loginNumber('+16505550104'), '+16505550104');
+      expect(
+        () => cloud.loginNumber('+16505550200'),
+        throwsA(isA<AccessError>()),
+      );
+      expect(
+        () => cloud.loginNumber('+628111000001'),
+        throwsA(isA<AccessError>()),
+      );
+      for (final access in [local, normal]) {
+        expect(access.testLogin, isFalse);
+        expect(access.loginNumber('08111000001'), '+628111000001');
+        expect(
+          () => access.loginNumber('+16505550102'),
+          throwsA(isA<AccessError>()),
+        );
+      }
+      expect(
+        () => normalizeMobile('+16505550102'),
+        throwsA(isA<AccessError>()),
+      );
+    },
+  );
+
+  test('Cloud connection failures do not ask for USB or emulators', () async {
+    final access = AccessController(FakeGateway()..isCloud = true);
+    addTearDown(access.dispose);
+    await access.run(() async => throw StateError('Network down'));
+    expect(access.error, contains('internet connection'));
+    expect(access.error, isNot(contains('USB')));
+    expect(access.error, isNot(contains('emulator')));
+  });
+
   test('Local and international mobile input normalize identically', () {
     expect(normalizeMobile('0811 1000 001'), '+628111000001');
     expect(normalizeMobile('+628111000001'), '+628111000001');
@@ -95,8 +224,10 @@ void main() {
     (tester) async {
       final gateway = FakeGateway();
       await start(tester, gateway);
+      expect(find.text('Test numbers'), findsOneWidget);
       await tester.enterText(find.byType(TextField), '08111000001');
       await tap(tester, 'Get verification code');
+      expect(find.textContaining('Auth emulator terminal'), findsOneWidget);
       expect(gateway.number, '+628111000001');
       await tester.enterText(find.byType(TextField), '000000');
       await tap(tester, 'Verify and continue');
