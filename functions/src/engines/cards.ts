@@ -1,9 +1,15 @@
 import { DocumentData, Firestore, Transaction } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import { area, field } from "../domain";
+import { isVps } from "../vps/runtime";
 import { jakartaDateKey, readHistories, summary, week } from "./sevenDaySummary";
 
 export const nurseId = "nurse1";
+export async function referralRecipient(db: Firestore, tx: Transaction): Promise<string | null> {
+  if (!isVps()) return nurseId;
+  const recipient = await tx.get(db.doc("pilot_accounts/nurse_simulated"));
+  return recipient.get("uid") ?? null;
+}
 export function reportedFields(input: Record<string, unknown>) {
   const allowed = ["blood_type", "conditions", "allergies", "medications"];
   if (Object.keys(input).some((key) => !allowed.includes(key))) {
@@ -88,7 +94,8 @@ export async function readCards(
 ) {
   const result = new Map<string, DocumentData>();
   if (!seniors.length) return result;
-  const contacts = new Set<string>([nurseId]);
+  const nurseId = await referralRecipient(db, tx);
+  const contacts = new Set<string>(nurseId ? [nurseId] : []);
   for (const s of seniors) {
     if (s.assigned_cadre_uid) contacts.add(s.assigned_cadre_uid);
     if (s.assigned_caregiver_uid) contacts.add(s.assigned_caregiver_uid);
@@ -117,7 +124,7 @@ export async function readCards(
       [s.assigned_cadre_uid, "cadre"],
       [nurseId, "nurse_simulated"],
     ]) {
-      const user = people.get(id);
+      const user = id ? people.get(id) : undefined;
       if (user?.role === role) care_contacts.push({ role, name: user!.name, phone: user!.phone });
     }
     result.set(s.elder_id, {

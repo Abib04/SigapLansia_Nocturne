@@ -1,10 +1,11 @@
 import { DocumentData, Firestore, Timestamp, FieldValue, Transaction } from "firebase-admin/firestore";
-import { area, requireDemo, demoProject } from "../domain";
+import { area, demoProject } from "../domain";
+import { isVps, requireBackend } from "../vps/runtime";
 import { Dispatch } from "./fcmRetryEngine";
 import { jakartaDateKey } from "./sevenDaySummary";
 
 export function demoMode() {
-  return process.env.FUNCTIONS_EMULATOR === "true" && process.env.GCLOUD_PROJECT === demoProject &&
+  return !isVps() && process.env.FUNCTIONS_EMULATOR === "true" && process.env.GCLOUD_PROJECT === demoProject &&
     process.env.DEMO_MODE !== "false";
 }
 
@@ -13,7 +14,7 @@ export function priority(livesAlone: boolean) {
 }
 
 async function missing(db: Firestore, day: string, mode: "remind" | "alert") {
-  requireDemo();
+  requireBackend();
   const all = await db.collection("elders").where("posyandu_id", "==", area).where("active", "==", true).get();
   const results = [];
   for (const senior of all.docs) {
@@ -70,7 +71,7 @@ export async function readQueue(db: Firestore, tx: Transaction, ids: Set<string>
         actor_name: attempt.actor_name, method: attempt.method, note: attempt.note,
         outcome: attempt.outcome, at_ms: attempt.at.toMillis(),
       })),
-      push_attempts, push_status, triggered_ms: triggered_at.toMillis()};
+      push_attempts, push_status, simulated_push: !isVps(), triggered_ms: triggered_at.toMillis()};
   }).sort((left, right) => left.priority_rank.localeCompare(right.priority_rank) ||
     right.triggered_ms - left.triggered_ms || left.id.localeCompare(right.id));
 }

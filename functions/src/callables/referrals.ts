@@ -1,7 +1,7 @@
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { area } from "../domain";
-import { nurseId, referralContext, reportedFields } from "../engines/cards";
+import { referralRecipient, referralContext, reportedFields } from "../engines/cards";
 import { event, observation } from "../engines/complaintModel";
 import { areaElder, cadreActor, documentId, member, Request } from "./access";
 
@@ -16,6 +16,8 @@ export const referComplaint = onCall((request: Request) =>
     if (!report || report.posyandu_id !== area) throw denied();
     const senior = await areaElder(tx, report.elder_id);
     const reason = observation(request.data.reason);
+    const nurseId = await referralRecipient(db, tx);
+    if (!nurseId) throw new HttpsError("failed-precondition", "The simulated Puskesmas account is not configured.");
     if (
       report.nurse_uid === nurseId &&
       report.cadre_uid === actor.uid &&

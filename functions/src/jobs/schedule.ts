@@ -1,6 +1,6 @@
 import { Firestore } from "firebase-admin/firestore";
 import { morningReminders, runMissedCheckSweep } from "../engines/missedCheckEngine";
-import { localDispatch, retrySweep } from "../engines/fcmRetryEngine";
+import { Dispatch, localDispatch, retrySweep } from "../engines/fcmRetryEngine";
 import { jakartaDateKey } from "../engines/sevenDaySummary";
 
 export const schedules = {
@@ -19,11 +19,11 @@ export function dueJobs(now: Date): Job[] {
   return jobs;
 }
 
-export async function runJob(db: Firestore, name: Job, now: Date) {
+export async function runJob(db: Firestore, name: Job, now: Date, dispatch: Dispatch = localDispatch(db)) {
   const day = jakartaDateKey(now);
   switch (name) {
-    case "morning": await morningReminders(db, localDispatch(db), day); break;
+    case "morning": await morningReminders(db, dispatch, day); break;
     case "sweep": await runMissedCheckSweep(db, day); break;
-    case "retry": await retrySweep(db, localDispatch(db)); break;
+    case "retry": await retrySweep(db, dispatch); break;
   }
 }

@@ -1,7 +1,10 @@
 import { Firestore, Timestamp } from "firebase-admin/firestore";
 import { area, requireDemo } from "../domain";
+import { requireBackend } from "../vps/runtime";
 
-export type Result = {accepted: true} | {accepted: false; transient: boolean; retryAfterMs?: number};
+export type Result = {accepted: true} | {
+  accepted: false; transient: boolean; retryAfterMs?: number; reason?: "no-device";
+};
 type State = {
   push_attempts: number;
   push_status: string;
@@ -26,7 +29,7 @@ export function finishPush(attempt: number, result: Result, now: number, expiry:
   if (now >= expiry) return {...release, push_status: "expired"};
   if (result.accepted) return {...release, push_status: "accepted", last_push_error: null};
   if (!result.transient || attempt >= 3) {
-    return {...release, push_status: "failed", last_push_error: result.transient ? "limit" : "permanent"};
+    return {...release, push_status: "failed", last_push_error: result.transient ? "limit" : result.reason ?? "permanent"};
   }
   const delay = Math.max(result.retryAfterMs ?? 0, Math.min(600000, 60000 * 2 ** (attempt - 1)) + Math.floor(jitter * 10000));
   return {claim_expires_at: null, push_status: "pending", last_push_error: "transient",
@@ -54,12 +57,12 @@ export function localDispatch(db: Firestore): Dispatch {
 }
 
 export async function retrySweep(db: Firestore, dispatch: Dispatch, clock = Date.now) {
-  requireDemo();
+  requireBackend();
   const queue = await db.collection("alerts").where("push_status", "in", ["pending", "sending"]).get();
   for (const doc of queue.docs) {
     const claim = await db.runTransaction(async tx => {
       const data = (await tx.get(doc.ref)).data();
-      if (!data || data.posyandu_id !== area || data.resolved) return;
+      if (!data || data.posyandu_id !== area || data.resolved || data.status !== "open") return;
       const changes = claimPush(data as State, clock());
       if (!changes) return;
       tx.update(doc.ref, changes);

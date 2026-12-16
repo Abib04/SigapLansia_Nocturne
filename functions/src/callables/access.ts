@@ -1,7 +1,8 @@
 import { getAuth } from "firebase-admin/auth";
 import { FieldValue, GeoPoint, Timestamp, Transaction, getFirestore } from "firebase-admin/firestore";
 import { CallableRequest, HttpsError, onCall } from "firebase-functions/v2/https";
-import { area, caregiverFields, elderFields, field, requireDemo, roles } from "../domain";
+import { area, caregiverFields, elderFields, field, roles } from "../domain";
+import { isVps, requireBackend } from "../vps/runtime";
 
 import { demoMode, readQueue } from "../engines/missedCheckEngine";
 import { readComplaints } from "../engines/complaintModel";
@@ -22,7 +23,7 @@ export function documentId(value: unknown) {
 }
 
 export async function member(tx: Transaction, request: Request) {
-  requireDemo();
+  requireBackend();
   if (!request.auth) throw new HttpsError("unauthenticated", "Please sign in.");
   const {uid, token} = request.auth;
   const ref = users.doc(uid);
@@ -137,7 +138,8 @@ export const getSession = onCall((request: Request) => db.runTransaction(async t
       allow_demo: demoMode(),
       allow_reset: demoMode() && process.env.DEMO_MODE === "true" && ["cadre1", "cadre2"].includes(uid)};
   }
-  const reminder = await tx.get(db.doc("demo_notifications/reminder_" + uid + "_" + today));
+  const notifications = isVps() ? "notifications" : "demo_notifications";
+  const reminder = await tx.get(db.doc(notifications + "/reminder_" + uid + "_" + today));
   return {profile, elders: rows, families, today, complaints, invitations, reminder: reminder.exists};
 }));
 

@@ -1,7 +1,8 @@
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { area } from "../domain";
-import { answers, jakartaDateKey, projectCheck } from "../engines/sevenDaySummary";
+import { answers, jakartaDateKey, projectCheck, readHistories, summary } from "../engines/sevenDaySummary";
+import { isVps } from "../vps/runtime";
 import { areaElder, documentId, member, Request } from "./access";
 
 export const submitDailyCheck = onCall(async (request: Request) => {
@@ -29,6 +30,15 @@ export const submitDailyCheck = onCall(async (request: Request) => {
     if (old) {
       if (old.posyandu_id !== area || old.elder_id !== id) throw new HttpsError("permission-denied", "Outside area.");
       return {ref, duplicate: old.submission_id !== submission || old.submitted_by_uid !== actor.uid};
+    }
+    // The VPS has no Firestore trigger. Commit the projection and check together.
+    if (isVps()) {
+      const history = (await readHistories(db, tx, [id], day)).get(id) ?? [];
+      tx.update(elder.ref, {last_check_date_key: day, last_check_flag: fields.flag_level});
+      tx.set(elder.ref.collection("emergency_cards").doc("current"), {
+        seven_day_summary: summary(day, [{date_key: day, flag_level: fields.flag_level}, ...history]),
+        summary_updated_at: FieldValue.serverTimestamp(),
+      }, {merge: true});
     }
     tx.create(ref, {...fields, date_key: day, elder_id: id, posyandu_id: area, submission_id: submission,
       submitted_by_uid: actor.uid, submitted_by_role: role, submitted_by_name: actor.data.name,
