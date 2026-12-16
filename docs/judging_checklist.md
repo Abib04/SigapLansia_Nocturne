@@ -7,6 +7,11 @@
 - **Final Day:** Saturday, 19 December 2026 — Auditorium IPTEKS, CC Timur ITB, Bandung *(Offline Pitching Only: 10-min Pitch & Live Demo + 10-min Q&A in English)*
 - **Synchronized With:** `docs/prd.md`, `docs/architecture.md`, `docs/design_system.md`, and `docs/agents.md`
 
+**Deployment evidence** · The 15 December [VPS decision](VPS.md) moves
+the three scheduled tasks into Node.js. Show the emulator and VPS test
+results separately. Report live OTP, device FCM, and laptop-independent
+operation only after they have each been observed.
+
 ---
 
 ## 1. Official 7-Criteria Evaluation Matrix (Total 100%)
@@ -17,7 +22,7 @@ The weights describe the event rubric. The proof column is Team Nocturne's targe
 | :-: | :--- | :-: | :--- | :--- |
 | **1** | **Functionality & Reliability** | **30%** | The core flow works consistently in the main usage scenario. | • Exercise all three product roles, including family and neighbor Caregiver permissions. Show cadre registration, personal consent and restricted access.<br>• **Centerpiece (Judge 1):** `Daily Check for elder A` -> `16:00 WIB sweep for unchecked elder B` -> `Cadre Acknowledge` -> `Follow-Up` -> `Resolved / Auto-Escalate to Complaint / Emergency 119`.<br>• Read a cached seven-day card offline, then demonstrate opening the dialer without placing a call. |
 | **2** | **Problem Fit & Usefulness** | **20%** | The product addresses a demonstrated need within the chosen case. | • Models **Kelurahan Gedongkiwo, Mantrijeron, Yogyakarta** (18 synthetic profiles, 5 lone elders).<br>• Enforces **P1 Lone Elder** priority, **3-elder volunteer cap**, **non-diagnostic guardrails**, and **PSC 119 YES** shortcut. |
-| **3** | **Technical Quality** | **15%** | Appropriate architecture, maintainability, data handling, and implementation choices. | • Clean feature-first Flutter + Riverpod architecture.<br>• Least-privilege `firestore.rules` (default deny, scoped referral reads, subcollection isolation on `emergency_cards/current`, zero NIK).<br>• Transactional concurrency (`acknowledgeMissedAlert`, `resolveMissedAlert`, `respondVolunteerInvitation`).<br>• Deterministic 3 Cloud Scheduler Jobs (`push_attempts <= 3` + lease). |
+| **3** | **Technical Quality** | **15%** | Appropriate architecture, maintainability, data handling, and implementation choices. | • Clean feature-first Flutter + Riverpod architecture.<br>• Least-privilege `firestore.rules` (default deny, scoped referral reads, subcollection isolation on `emergency_cards/current`, zero NIK).<br>• Transactional concurrency (`acknowledgeMissedAlert`, `resolveMissedAlert`, `respondVolunteerInvitation`).<br>• Three deterministic server jobs (`push_attempts <= 3` + lease). |
 | **4** | **Usability & Accessibility** | **10%** | Understandable interactions, clear feedback, and consideration of intended users. | • Light Mode High-Contrast (`Poppins` bundled offline, `>= 48dp` tap targets, zero overflow at `1.3x` font scale).<br>• Explicit Loading / Empty / Error (Retry) / Success states.<br>• Visible `SIMULATED V1 WORKFLOW` badges on Nurse screens. |
 | **5** | **Validation & Impact** | **10%** | Credible tests, honest limitations, and measurable or testable benefits. | • Automated unit tests (`missedCheckEngine`, `fcmRetryEngine`) & Firestore Rules tests.<br>• Structured UAT (`docs/uat_report.md`) recording actual stopwatch metrics (`Daily Check < 30s`, `Emergency Launch < 1m`, task completion rate `>= 90%`).<br>• Honest `Known Limitations` in `README.md` & Pitch Deck. |
 | **6** | **Development Progress** | **10%** | Substantive, traceable progress from the semifinal version up to the 18 December submission. | • Dated log, reviewed daily GitHub pushes and descriptive commits tied to actual changes. Report gaps honestly.<br>• Clear *Before (Semifinal Figma)* -> *After (18 Dec Working App + Judge 1 Closed-Loop)* changelog in `README.md` & Pitch Deck. |

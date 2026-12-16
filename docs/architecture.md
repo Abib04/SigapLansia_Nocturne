@@ -1,7 +1,7 @@
 # System Architecture & Technical Blueprint — SigapLansia (Final V1)
 
 - **Status (12 December 2026):** Target contract for [F1–F8](prd.md), not deployed infrastructure. The [local Android baseline](../app/README.md) uses Riverpod, a synthetic account picker and local preferences. See [delivery evidence](DEVELOPMENT_LOG.md) before claiming a feature works.
-- **Stack:** Flutter (Dart, Material 3, Riverpod) + Firebase (Auth, Cloud Firestore, Cloud Functions Gen 2 TypeScript, Cloud Scheduler, FCM, Firebase Hosting)
+- **Deployment decision, 15 December 2026** · Flutter, Firebase Auth, Firestore on Spark, a TypeScript API and WIB scheduler on Ubuntu, and optional FCM for Android. The original Cloud Functions and Cloud Scheduler proposal is retained in the emulator implementation. See the [VPS runbook](VPS.md) for the active deployment plan and [log](DEVELOPMENT_LOG.md) for evidence.
 - **Targets:** Android Release APK (Primary Live Demo via physical handset + USB `scrcpy`) & Flutter Web on Firebase Hosting (planned fallback)
 - **Timezone Authority:** `Asia/Jakarta` (WIB, UTC+7) enforced server-side for all `date_key` and `EOD_WIB` calculations
 - **Synchronized With:** `docs/prd.md`, `docs/design_system.md`, `docs/judging_checklist.md`, and `docs/agents.md`
@@ -16,27 +16,24 @@
 │  Riverpod State Mgmt │ GoRouter RBAC Guard │ Material 3 (Poppins Light UI) │
 │  ┌─────────────────────┐  ┌─────────────────────┐  ┌────────────────────┐  │
 │  │ Three role shells   │  │ Offline Persistence │  │ Native Intent      │  │
-│  │ Caregiver / Cadre / │  │ Firestore Cache +   │  │ Bridge             │  │
+│  │ Caregiver / Cadre / │  │ Daily outbox +      │  │ Bridge             │  │
 │  │ Puskesmas (sim.)    │  │ Local 7-Day Card    │  │ url_launcher       │  │
 │  └──────────┬──────────┘  └──────────┬──────────┘  └─────────┬──────────┘  │
 └─────────────┼────────────────────────┼───────────────────────┼─────────────┘
-              │ Auth + Realtime Sync   │                       │ Direct OS Bypass
+              │ Auth + HTTPS API       │                       │ Device apps
               ▼                        │                       ▼ (Zero SDK Fees)
 ┌──────────────────────────────────────┴──────┐   ┌──────────────────────────┐
-│         SERVERLESS CLOUD (FIREBASE)         │   │   ON-DEVICE CHANNELS     │
-│  • Firebase Auth (+62 OTP + Custom Claims)  │   │ • tel:119 (open dialer)  │
-│  • Cloud Firestore (7 Colls + 1 Subcoll)    │   │ • WhatsApp (wa.me)       │
-│  • Strict Least-Privilege Security Rules    │   │ • Google Maps (geo:/URL) │
-│  • Cloud Functions Gen 2 (TypeScript)  :    │   └──────────────────────────┘
+│             UBUNTU VPS + FIREBASE           │   │   ON-DEVICE CHANNELS     │
+│  • Firebase Auth and server-issued claims   │   │ • tel:119 (open dialer)  │
+│  • Cloud Firestore via Firebase Admin       │   │ • WhatsApp (wa.me)       │
+│  • Direct client access denied              │   │ • Google Maps (geo:/URL) │
+│  • Node.js API and scheduler (TypeScript)   │   └──────────────────────────┘
 │    - Job 1 (08:30 WIB): Morning Reminder    │
 │    - Job 2 (16:00 WIB): Missed-Check Sweep  │
 │    - Job 3 (Every 5m):  FCM Retry & Lease   │
-│    - Trigger: onDailyCheckWrite (7d Card)   │
-│    - Callables: acknowledgeMissedAlert,     │
-│      resolveMissedAlert,                    │
-│      respondVolunteerInvitation,            │
-│      triggerDemoMissedCheckSweep,           │
-│      resetDemoSeed                          │
+│    - Transactional daily check and summary  │
+│    - Sessions, alerts and coordination      │
+│    - Operator-only test account setup       │
 │  • FCM (Generic Push — Zero Lock-Screen PHI)│
 └─────────────────────────────────────────────┘
 ~~~
@@ -73,7 +70,7 @@ expose an account picker or allow the client to set a claim in the target app.
 - **Formatting & Typography:** `intl`, `google_fonts` (bundle `Poppins` font files locally in `assets/fonts/` so offline mode never falls back to system fonts)
 - **Dev & Testing:** `flutter_test`, `flutter_lints`, `fake_cloud_firestore` (or Firebase Local Emulator Suite)
 
-### Cloud Functions (`functions/package.json`)
+### Shared TypeScript backend (`functions/package.json`)
 - **Runtime:** A supported Node.js runtime selected during setup, TypeScript (strict mode)
 - **Packages:** `firebase-admin`, `firebase-functions` (v2), `luxon` (deterministic `Asia/Jakarta` calendar date & EOD calculation without host timezone drift)
 
@@ -314,6 +311,14 @@ SigapLansia_Nocturne/
 
 ## 5. Authorization contract for Firestore and callables
 
+The VPS deployment uses [deny-all client rules](../deploy/firestore.vps.rules).
+Every business operation goes through a verified Firebase ID token, the
+explicit [route list](../functions/src/vps/routes.ts) and a transactional
+profile check. Registration, role provisioning, consent, scope and membership
+remain separate. The scoped client rules below describe the emulator path.
+The VPS pilot accepts explicitly selected fictional test numbers for login.
+Normal Kader registration continues to validate Indonesian mobile numbers.
+
 This is a specification, not a deployed rules file. Default deny. Test both document
 reads and collection queries with the Emulator Suite. Every query must be bounded
 to the caller's authorized scope. Do not grant a global read based solely on the
@@ -418,21 +423,26 @@ escalation and competing invitation acceptances at two of three links.
 
 ---
 
-## 7. Deterministic Cloud Functions Specification
+## 7. Deterministic backend operations
+
+The [VPS clock](../functions/src/vps/clock.ts) implements the WIB schedule
+below without deploying Cloud Scheduler. The seven-day summary is committed
+inside the Daily Check transaction on the VPS. Firestore triggers and the
+two manual demo actions below apply only to the local emulators.
 
 | Function Name | Trigger Type | Core Logic & Concurrency Safety |
 | :--- | :--- | :--- |
 | `registerCaregiver` / `linkFamily` | Same-area cadre | Guard the phone, subtype and area. Record a pending profile. A family link requires a relationship and must never silently replace another link. |
 | `activateMyAccount` | Authenticated profile owner | Verify identity and personal confirmation. Set consent server time once and activate. Do not grant a neighbor link. |
 | `verifyVolunteer` / `sendVolunteerInvitation` | Same-area cadre | Verify identity and relationship, then invite a verified neighbor to an active eligible elder. Do not grant access while pending. |
-| `unlinkCaregiver` | Same-area cadre | Remove the exact link and release a neighbor slot once in a transaction. Invalidate affected access. |
+| `unlinkVolunteer` | Same-area cadre | Remove the exact link and release a neighbor slot once in a transaction. Invalidate affected access. |
 | `submitDailyCheck` | Linked Caregiver | Verify all three answers, server WIB date and active link. Derive flag and create a unique elder/date document transactionally. On conflict return the existing authorized record. |
 | `submitComplaint` / `followUpComplaint` | Linked Caregiver / area cadre | Create `submitted`, then queue as `pending_review`. Cadre records `follow_up`. Deduplicate retries and append events. |
 | `referComplaint` / `replyToReferral` / `resolveComplaint` | Area cadre / assigned simulated nurse / area cadre | From `follow_up`, refer with a limited snapshot or resolve directly. For referrals, bind the recipient, record `referred_to_nurse` and `puskesmas_reply`. A reply leaves the report open. Only a cadre records the final outcome and `resolved`. |
-| **`morningReminderJob`** | Cloud Scheduler `30 8 * * *` (`Asia/Jakarta`) | Queries active elders without today's `daily_checks/{elder_id}_{date_key}`; sends generic FCM reminder to assigned caregiver/volunteer tokens. |
-| **`missedCheckSweepJob`** | Cloud Scheduler `0 16 * * *` (`Asia/Jakarta`) | Calls pure deterministic `runMissedCheckSweep(db, jakartaDateKey())`. In one transaction recheck active status, missing Daily Check and missing alert before creating `alerts/{elder_id}_{date_key}_missed`. Assigns `P1` if `lives_alone == true`, else `P2`, `expires_at = EOD_WIB`. |
-| **`fcmRetrySweepJob`** | Cloud Scheduler `*/5 * * * *` (`Asia/Jakarta`) | Marks `'expired'` if `NOW >= expires_at` (retaining Firestore alert). Runs **Firestore Transaction**: if `push_attempts >= 3` -> sets `'failed'` (no 4th send); else claims `'sending'` + lease `120s` + `push_attempts++`. Sends generic FCM push (zero PHI). Sets `'accepted'` on broker success; transient error < 3 schedules bounded exponential backoff + jitter + `Retry-After`. |
-| **`onDailyCheckWrite`** | Firestore `onDocumentCreated('daily_checks/{id}')` | Updates `elders/{elder_id}.last_check_date_key` & `last_check_flag`, recomputes last 7 `Asia/Jakarta` days from `daily_checks`, and writes system-derived `seven_day_summary` onto `elders/{elder_id}/emergency_cards/current`. |
+| **`morningReminderJob`** | VPS clock `30 8 * * *` (`Asia/Jakarta`) | Queries active elders without today's `daily_checks/{elder_id}_{date_key}`; sends generic FCM reminder to assigned caregiver/volunteer tokens. |
+| **`missedCheckSweepJob`** | VPS clock `0 16 * * *` (`Asia/Jakarta`) | Calls pure deterministic `runMissedCheckSweep(db, jakartaDateKey())`. In one transaction recheck active status, missing Daily Check and missing alert before creating `alerts/{elder_id}_{date_key}_missed`. Assigns `P1` if `lives_alone == true`, else `P2`, `expires_at = EOD_WIB`. |
+| **`fcmRetrySweepJob`** | VPS clock `*/5 * * * *` (`Asia/Jakarta`) | Marks `'expired'` if `NOW >= expires_at` (retaining Firestore alert). Runs **Firestore Transaction**: if `push_attempts >= 3` -> sets `'failed'` (no 4th send); else claims `'sending'` + lease `120s` + `push_attempts++`. Sends generic FCM push (zero PHI). Sets `'accepted'` on broker success; transient error < 3 schedules bounded exponential backoff + jitter + `Retry-After`. |
+| **`onDailyCheckWrite`** | Emulator trigger or VPS Daily Check transaction | Updates `elders/{elder_id}.last_check_date_key` & `last_check_flag`, recomputes last 7 `Asia/Jakarta` days from `daily_checks`, and writes system-derived `seven_day_summary` onto `elders/{elder_id}/emergency_cards/current`. |
 | **`acknowledgeMissedAlert`** | Callable (`cadre` role) | **Firestore Transaction:** verifies `alert.status == 'open'` and matching `posyandu_id`. Atomically sets `status: 'acknowledged'`, `acknowledged_by_uid`, `acknowledged_by_name`, `acknowledged_at: SERVER_TIMESTAMP`. |
 | **`resolveMissedAlert`** | Callable (`cadre` role) | **Firestore Transaction:** verifies same area, `alert.status == 'acknowledged'` and `acknowledged_by_uid == caller.uid`. Validates `follow_up_method` & `follow_up_notes` (min 10 chars). Requires one explicit outcome: `resolved_safe`, `escalated_to_complaint` (atomic linked complaint creation), or `emergency_triggered`. Set terminal status, owner audit and server timestamps. An unreachable attempt keeps the claim open under the same owner with no terminal outcome. |
 | **`respondVolunteerInvitation`** | Callable (`neighbor` role) | **Firestore Transaction:** verify pending invitation, active matching recipient, area, verification and eligible elder. Decline changes invitation only. Accept checks free link and `assigned_elder_count < 3` before atomically incrementing, linking and marking accepted. Reject retries without double counting. |
@@ -442,6 +452,11 @@ escalation and competing invitation acceptances at two of three links.
 ---
 
 ## 8. Synthetic Seed Dataset Specification (Kelurahan Gedongkiwo, Yogyakarta)
+
+The 18-senior fixture below is reserved for the local demonstration.
+The separate VPS pilot starts with two synthetic seniors and the configured
+account slots. The [operator command](../functions/src/vps/provision.ts)
+can add slots later without replacing existing user consent or case history.
 
 - **Posyandu Area:** `Posyandu Lansia Melati — Kelurahan Gedongkiwo, Kemantren Mantrijeron, Kota Yogyakarta` (`lat: -7.8172, lng: 110.3568` bounding box).
 - **Local workflow fixtures** include 3 family and 2 neighbor Caregivers, 2 cadres and 1 simulated Puskesmas account. Use the [local emulator guide](FIREBASE_LOCAL.md). Each request prints a fresh code in the emulator terminal. The original device demo uses its own account picker.

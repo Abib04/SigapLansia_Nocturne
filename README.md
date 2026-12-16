@@ -6,16 +6,63 @@ Case 2: Stronger Communities and Everyday Services.
 
 SigapLansia helps a Caregiver check on an elder at home and a Posyandu cadre
 follow up when no check arrives. Puskesmas involvement is simulated in V1.
-All examples use synthetic data. The local project has two entry points.
+All examples use synthetic data. The web demo runs in a browser, two
+Android entry points run locally and the cloud client is in pilot testing.
 
 | Entry point | What to try |
 | --- | --- |
+| [Live website](https://sigaplansia.my.id/) · [Web demo](https://sigaplansia.my.id/#demo) | Try a three-question Daily Check in Indonesian or English without signing in. Rotate the phone and switch between the three sample roles. |
 | [Stages 1–4 · Firebase emulators](docs/FIREBASE_LOCAL.md) · `app/lib/main_emulator.dart` | Use 18 synthetic seniors to try onboarding, Daily Check, alert follow-up, referrals, offline cards and neighbor invitations. |
 | [Original device demo](app/README.md) · `app/lib/main.dart` | Select a synthetic account, submit a Daily Check and reopen seven days of local history. |
+| [Four-account Android pilot](docs/VPS.md#four-account-android-pilot) · `app/lib/main_cloud.dart` | The team APK connects to Firebase Auth, Firestore and the [Azure API](https://api.sigaplansia.my.id/healthz). All four test profiles are provisioned. First login, Daily Check on mobile data and push display still need device testing. |
 
-The two datasets are separate. The emulator synchronizes checks with local
-Firestore. SMS, cloud deployment and delivery to physical phone notification
-trays are outside this test setup.
+The offline demo, emulator and cloud pilot each have separate data.
+Use the 18-senior emulator for resets and manual sweeps. The Azure pilot
+has two synthetic seniors, three roles, four test identities and scheduled
+WIB jobs. Only the cloud Android build uses remote notifications.
+
+### Cloud client setup
+
+The pilot targets an Ubuntu VPS and Firebase Spark. Follow the
+[deployment runbook](docs/VPS.md) for the server, account provisioning,
+HTTPS and client builds. Keep direct Firestore access closed. A local
+emulator build continues to use the original Functions and rules.
+
+Use an approved test project with a registered Android app
+(`com.nocturne.sigaplansia`) and Web app. From `app/`, sign in with
+the Firebase CLI and run the following PowerShell commands with the FlutterFire
+CLI on your path. The [entry point template](app/tool/main_cloud.dart.template)
+and generated options are only needed for cloud builds.
+
+```powershell
+$projectId = Read-Host 'Firebase project ID'
+flutterfire configure --project=$projectId --platforms=android,web --android-package-name=com.nocturne.sigaplansia --no-apply-gradle-plugins --out=lib/firebase_options.dart
+if ($LASTEXITCODE -ne 0) { throw 'FlutterFire setup failed' }
+Copy-Item -LiteralPath tool/main_cloud.dart.template -Destination lib/main_cloud.dart
+```
+
+Client configuration and the local copy of the entry point stay out of Git.
+The cloud client uses FlutterFire options explicitly. For native Android
+messaging the cloud Gradle target also reads the generated Android fields.
+Keep the emulator's default Firebase app free of native configuration. Run
+backend commands from the repository root, where the emulator config lives.
+
+For a test build, first save a fictional number in Firebase Authentication
+under Phone and enable the provider. Use the reserved range
+`+1 650 555 0100` through `+1 650 555 0199`. From `app/`, supply just the
+configured numbers in E.164 format, separated by commas. Never include a
+verification code in the build, repository or screenshots.
+
+Supply the deployed HTTPS origin as `SIGAP_API_ORIGIN` and the test list
+as `SIGAP_TEST_PHONES` in the [client build commands](docs/VPS.md#build-the-client).
+
+This option restricts the cloud login form to the supplied fictional numbers.
+The emulator, the normal cloud build and Kader registration retain Indonesian
+phone validation. Firebase still verifies the code. A server profile with the
+matching UID, phone and role claim is required to access a dashboard.
+The [server](functions/src/vps/server.ts) reuses the TypeScript operations
+and runs the WIB schedule in one process. Keep fixture reset and manual
+sweep controls confined to the emulator.
 
 ### Try Stage 2
 
@@ -145,6 +192,7 @@ One record per calendar day does not imply a maximum 24-hour gap between checks.
 app/lib/
   main.dart                      # Original device-only demo
   main_emulator.dart             # Local Firebase app
+  main_cloud.dart                # Optional local copy of the cloud entry point
   src/access/                    # Sign-in, consent, directory and role routing
   src/daily/                     # Daily Check, waiting records, history, Kader queue
   src/app.dart                   # Theme and session-based landing screen
@@ -203,14 +251,23 @@ No clinical danger-sign catalog is shipped in this milestone.
 | 14 Dec 2026 | Stage 3 Kader ownership, unreachable attempts, three alert outcomes, Caregiver reporting and direct complaint closure | [Case tests](functions/test/cases.integration.cjs) · [Flutter scenarios](app/test/cases_test.dart) · [Log](docs/DEVELOPMENT_LOG.md). Referral actions are scheduled for Stage 4. |
 | 14 Dec 2026 | Fixed both Kader emergency shortcuts during a pending save. The open panel now hides personal details when the session loses access. | [Regression tests](app/test/cases_test.dart) · [Local walkthrough](docs/FIREBASE_LOCAL.md) · [Verification](docs/DEVELOPMENT_LOG.md). |
 | 15 Dec 2026 | Stage 4 added simulated referrals and replies, offline emergency cards, neighbor verification, invitations, capacity checks and a gated demo reset. | [Flutter scenarios](app/test/stage4_test.dart) · [Emulator tests](functions/test/stage4.integration.cjs) · [Xiaomi run](docs/uat_report.md). Participant trials remain open. |
+| 15 Dec 2026 | Added an optional FlutterFire client for Android and Web with isolated offline storage and a separate sign-in screen. | [Setup](#cloud-client-setup) · [Regression tests](app/test/access_test.dart) · [Log](docs/DEVELOPMENT_LOG.md). Cloud sessions remain pending. |
+| 15 Dec 2026 | Added a cloud test login for one or more configured fictional phone numbers. | [Setup](#cloud-client-setup) · [Validation tests](app/test/access_test.dart). Provider enabled in the console. End-to-end OTP testing remains open. |
+| 15 Dec 2026 | Added a VPS API, protected pilot setup, Android push registration and an in-process WIB scheduler. | [Runbook](docs/VPS.md) · [API integration tests](functions/test/vps.integration.cjs) · [Flutter transport tests](app/test/vps_test.dart). Live server and FCM verification remain open. |
+| 16 Dec 2026 | Linked one family test profile to one of two synthetic elders. Enabled HTTPS for the Azure API. | [Deployment checks](docs/DEVELOPMENT_LOG.md) covered live Firebase reads and external HTTPS responses of 200 and 401. Phone login and notification delivery remain open. |
+| 16 Dec 2026 | Published the bilingual website, browser demo and family test APK over HTTPS. | Browser checks passed on the [live site](https://sigaplansia.my.id/) at ten widths. All 20 downloaded files matched the build manifest. |
+| 16 Dec 2026 | Deployed the [interactive garden](https://sigaplansia.my.id/) with morning, afternoon and night views. | The live site passed Chrome tests at eleven widths. All 24 public files matched the new manifest. [Release record](docs/DEVELOPMENT_LOG.md). |
+| 16 Dec 2026 | Configured four synthetic sign-ins, assigned both seniors to the Kader and added notification status, recovery and device cleanup. | [Pilot guide](docs/VPS.md#four-account-android-pilot) · [Flutter tests](app/test/device_push_test.dart) · [API checks](functions/test/vps.integration.cjs). First-use consent and push display still need handset testing. |
 
-**Judge 1 follow-up target:** at 16:00 WIB, an active elder without a check
+At 16:00 WIB, an active elder without a check
 generates one alert. A cadre claims it, records contact and an observation,
 then closes it as safe, creates a linked complaint or opens emergency support.
 A late check leaves the alert open. The local app records ownership, attempts,
 the outcome and any linked complaint. Report and assignment changes can
 trigger a refresh through per-user Firestore signals. Timed and manual
-refresh remain available. Cloud deployment and push delivery remain open.
+refresh remain available. The deployed VPS uses revision polling. The
+notification gateway passed validation without sending a message. Actual
+delivery still requires a registered handset.
 
 **Final demo target:** 18 synthetic elders in Posyandu Melati, Gedongkiwo;
 English UI, OTP with authorized test numbers, scoped Firebase access, Android
@@ -224,15 +281,17 @@ and integration tests, fixes and regression checks. Have the final build ready
 by Friday morning, 18 December 2026. Rehearse, verify the links and submit by
 18:00 WIB, ahead of the 23:59 WIB cutoff. The 19 December final is pitch and demo only.
 
-Record actual work in the [daily evidence log](docs/DEVELOPMENT_LOG.md).
-Stage 1 was published on 13 December. After review, push each working day's
-changes with their description and actual publication date.
+The [development log](docs/DEVELOPMENT_LOG.md#evidence-index) links the
+four stages to their commits. The [16 December handoff](docs/DEVELOPMENT_LOG.md#pilot-commits)
+covers the backend, Android app, automated checks and deployment.
 
 ## Known limitations
 
 Use the debug APK with the three USB port forwards in the [setup guide](docs/FIREBASE_LOCAL.md).
-The release APK uses development signing. Neither build includes a production
-backend. Local test codes and simulated notifications require the laptop.
+The website offers a development-signed Android ARM64 test APK. It uses
+the Azure pilot and requires the team's fictional family account. Only use
+synthetic data. The emulator build still requires the laptop for test codes
+and simulated notifications. The web demo runs without an account.
 The offline cache is for synthetic records. It cannot receive remote access
 changes while disconnected. The six signs require clinical review before
 field use. The [technical checks](docs/uat_report.md) covered one Android phone
@@ -244,6 +303,8 @@ Use the [rehearsal notes](docs/DEMO_SCRIPT.md) to keep the demo and deck aligned
 - Flutter/Dart and Material: application framework and UI components.
 - Riverpod: application state and dependency injection.
 - shared_preferences: local synthetic demo storage.
+- Website: Three.js for 3D objects, Lucide icons and Poppins fonts.
+  OpenAI ImageGen created the static family illustration.
 - OpenAI Codex: assisted with this local scaffold, code, tests and documentation.
   Codex also assisted with the Stitch review and documentation alignment.
   Team members must review, understand and validate the implementation.

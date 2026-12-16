@@ -11,9 +11,12 @@ Team Nocturne · STACK 2026 · Dates use Asia/Jakarta (WIB).
 | 11 Dec 2026 | Product decisions and 15-page workflow | F1, F6 and F7 in the [PRD](prd.md); source: team workflow PDF dated 11 Dec | Design work; no same-day commit recorded. |
 | 12 Dec 2026 | Stitch review and documentation alignment | [Screen map](design_system.md), [authorization contract](architecture.md), [review checklist](judging_checklist.md) | Local only. The team deferred the first commit and push to the Stage 1 handoff. |
 | 13 Dec 2026 | Stage 1 continuation · F1, F7 | [Emulator setup](FIREBASE_LOCAL.md), [Flutter access](../app/lib/src/access/), [Functions tests](../functions/test/) | Published 13 Dec WIB on main · [758fc45](https://github.com/Abib04/SigapLansia_Nocturne/commit/758fc454cde47c678bb3b2e1ca20c02de41f7c98) |
-| 13 Dec 2026 | Stage 2 · F2, F3A, F8 | [Daily module](../app/lib/src/daily/), [emulator checks](../functions/test/daily.integration.cjs) | Local work. Review and push pending. |
-| 14 Dec 2026 | Stage 1–2 fixes · F1, F2, F7 | [Flutter regression cases](../app/test/session_regression_test.dart) | Local work. Review and push pending. |
-| 14 Dec 2026 | Stage 3 · F3 and direct F4 workflow | [Rehearsal guide](FIREBASE_LOCAL.md) · [Case integration suite](../functions/test/cases.integration.cjs) | Implemented locally. Team review and publication pending. |
+| 13 Dec 2026 | Stage 2 · F2, F3A, F8 | [Daily module](../app/lib/src/daily/), [emulator checks](../functions/test/daily.integration.cjs) | Committed 14 Dec · [7bdb812](https://github.com/Abib04/SigapLansia_Nocturne/commit/7bdb81265dc0dcb4f362314c5cc8548ccdeaa005) |
+| 14 Dec 2026 | Stage 1–2 fixes · F1, F2, F7 | [Flutter regression cases](../app/test/session_regression_test.dart) | Android transport [0776b7a](https://github.com/Abib04/SigapLansia_Nocturne/commit/0776b7a95f22d45e626fe28d1ba8ee4476b6e352) · regression tests [7bdb812](https://github.com/Abib04/SigapLansia_Nocturne/commit/7bdb81265dc0dcb4f362314c5cc8548ccdeaa005) |
+| 14 Dec 2026 | Stage 3 · F3 and direct F4 workflow | [Rehearsal guide](FIREBASE_LOCAL.md) · [Case integration suite](../functions/test/cases.integration.cjs) | Follow-up [b7e8a87](https://github.com/Abib04/SigapLansia_Nocturne/commit/b7e8a87a061702323d1386890d6f2c4ce27b1383) · emergency access [19af050](https://github.com/Abib04/SigapLansia_Nocturne/commit/19af0503f248e9421028221d20c5a1ce5360f068) |
+| 15 Dec 2026 | Stage 4 · F4–F6, F8 | [Xiaomi results](uat_report.md) · [Demo rehearsal](DEMO_SCRIPT.md) | Role handoffs [03c1c69](https://github.com/Abib04/SigapLansia_Nocturne/commit/03c1c694904fd67325a47011f14df8e7416bdb13) · verification [e20c928](https://github.com/Abib04/SigapLansia_Nocturne/commit/e20c928659003e7868c1b458264670b693229911) |
+| 15–16 Dec 2026 | Azure API and four-account Android pilot | [Pilot setup](VPS.md) · [Test cases](../functions/test/vps.integration.cjs) | [16 Dec commits](#pilot-commits) |
+| 16 Dec 2026 | Website and family APK | [Live demo](https://sigaplansia.my.id/#demo) | Hosted on Azure. Website source is outside this app release. |
 
 The first local Git inspection on 12 December found no commits on `main`.
 These work dates explain the baseline; they do not assert retrospective Git
@@ -413,6 +416,331 @@ tests, device operation and documentation. The team authorized publication
 to main on 15 December. The commits cover server access, demo fixtures,
 Flutter features, client tests, the reset fix and device evidence.
 Record the verified public head in the next substantive log update.
+
+## 15 December 2026 · FlutterFire registration and client startup
+
+**Previous publication** · The Stage 4 handoff was verified on `main` at
+[e20c928](https://github.com/Abib04/SigapLansia_Nocturne/commit/e20c928659003e7868c1b458264670b693229911).
+This follow-up is local and has not been published.
+
+**Scope** · F1, slices 0 and 1, technical implementation. Registered
+Android and Web for SigapLansia and checked the development signing
+certificate fingerprints. The [cloud entry point](../app/tool/main_cloud.dart.template)
+passes generated options to [FirebaseGateway](../app/lib/src/access/firebase_gateway.dart)
+on startup. The client keeps authentication verification enabled, uses the
+callable SDK and scopes saved data by project. The cloud sign-in screen
+omits emulator numbers, terminal prompts and USB troubleshooting.
+
+**Windows checks** · Static analysis passed and all 64 Flutter tests passed.
+The four new [tests](../app/test/access_test.dart) cover demo project rejection,
+storage isolation, login copy and connection failures. The cloud Web release
+compiled in its own directory. The first Chrome test runner could not load
+the suite. A separate headless Chrome run of the compiled Flutter entry point
+verified the Web app ID, project ID and signed-out login screen with no
+emulator account shortcuts. It did not request a code.
+
+The first Android release build was stopped under memory and disk pressure.
+An isolated ARM64 test build succeeded with one Gradle worker, a 1.25 GiB
+heap, minification and resource shrinking disabled. The Android package and
+both signing fingerprints matched the registered development app. The main
+Gradle settings were unchanged. A normal optimized cloud release and a
+physical device test remain open. Both Stage 4 APK hashes still match the
+[device report](uat_report.md).
+
+**Limits** · No SMS, paid service activation, deployment or device replacement.
+Cloud Phone Auth, assigned test identities, Firestore rules and a reviewed
+server deployment are pending. The [backend](../functions/src/domain.ts)
+still requires local emulators. Do not deploy demo reset or seed operations.
+Codex assisted with registration, client changes, tests and documentation.
+Team review and end-to-end verification remain open.
+
+### Phone sign-in for the cloud test build
+
+**15 December 2026 · F1 · Slice 1 · Functionality and reliability.**
+The team showed Phone as enabled in Firebase Authentication and reported one
+test number. The console screenshot confirms provider status only.
+[Session validation](../app/lib/src/access/session.dart) and the
+[login form](../app/lib/src/access/access_app.dart) now accept an opt-in list
+of configured fictional numbers in the test build. Standard Indonesian
+login and caregiver registration keep their existing validation. The feature
+grants no roles and does not change Firebase app verification.
+
+**Checks** · Flutter analysis passed and all 66 Flutter tests passed. The
+[new cases](../app/test/access_test.dart) use a fake gateway for a single
+number, invalid input, wrong codes, multiple numbers and mode isolation.
+Web release and an isolated ARM64 test APK compiled with one illustrative
+fictional number. Android used development signing, one Gradle worker and
+disabled minification and resource shrinking in the temporary copy only.
+The package name and signing fingerprints matched the registered Android app.
+The existing demo APKs were preserved. No installation or SMS request was made.
+Firebase verification, provisioning and a
+cloud role session remain untested. Codex assisted with the local code,
+tests and documentation. No publication or deployment was performed.
+
+## 15 December 2026 · Ubuntu VPS deployment path
+
+**Decision and scope** · F1–F7, implementation and reliability. The team
+selected its existing Ubuntu 24.04 VPS for the API and WIB jobs while
+retaining Firebase Auth and Firestore on Spark. The original emulator
+remains available for F8. See the [architecture](architecture.md) and
+[deployment runbook](VPS.md).
+
+**Implementation** · [Server](../functions/src/vps/) exposes 20 authenticated
+operations including Android device registration. It verifies Firebase ID
+tokens and reuses the transactional role and assignment checks. The VPS
+commits daily summaries with checks and runs the WIB jobs in one process.
+The [Flutter client](../app/lib/src/access/firebase_gateway.dart) uses
+HTTPS, conditional session refresh and optional Android FCM. The VPS
+keeps [direct Firestore access closed](../deploy/firestore.vps.rules).
+Operator setup provisions selected test identities and two synthetic
+seniors without exposing a public seed, reset or manual sweep endpoint.
+
+**Checks in Windows** · Analysis clean. 70 Flutter tests, 9 Node unit
+tests and 8 [VPS integration scenarios](../functions/test/vps.integration.cjs)
+passed. The latter used isolated Auth and Firestore emulators, concurrent
+Daily Checks, denial paths, neighbor acceptance, missed checks, complaint
+referrals, simulated FCM transport, and a clock restart after the 16:00
+cutoff. The 30-file deployment archive passed checksum, offline production
+dependency installation and module loading for all 20 routes. These checks
+used Node 24 locally. The host target is Node 22.
+
+Web and ARM64 builds compiled with an intentionally unreachable test
+origin. The isolated APK build enabled the Android FCM code, used the
+registered development certificate and disabled minification and resource
+shrinking in the temporary copy. The package name and signing fingerprints
+matched. The previous phone install was left intact.
+
+**Pending** · The team requested installation after supplying SSH access
+and an API hostname. No VPS was contacted. Live credentials, DNS, TLS,
+service installation, profile provisioning, handset OTP, real push
+delivery and off-USB testing remain unverified. No billing change, Git
+commit or push was made. Codex assisted with implementation, tests,
+packaging and documentation. Team review is pending.
+
+## 16 December 2026 · VPS access and API domain preparation
+
+**Scope** · Slice 6, F1–F7, technical quality and reliability. The team
+chose a dedicated API domain. Added a separate [HTTP challenge site](../deploy/nginx-acme.conf.example)
+for certificate validation, updated the [release allowlist](../deploy/pack.cjs)
+and documented the DNS, HTTPS and renewal checks in the [runbook](VPS.md).
+
+**Local verification** · TypeScript compilation and packaging passed.
+The release archive contained 31 distinct allowlisted paths and matched
+its SHA-256 checksum. Static checks confirmed that the HTTP template only
+serves challenge files and that HTTPS proxies to loopback. Local Markdown
+links resolved. Codex assisted with packaging, checks and documentation.
+
+**Pending** · The first SSH connection was refused before authentication.
+Confirm the SSH account, port and API hostname with the operator. No
+server changes, certificate issuance, live Firebase provisioning or APK
+installation in this step. Nginx validation on the target, renewal,
+off-USB testing, team review and publication remain open.
+
+## 16 December 2026 · Azure and Firebase pilot
+
+**Scope** · Slice 6, F1–F3, technical quality and reliability. The operator
+confirmed the Azure host, one family test number and the internal deployment.
+Hermes installed the release. Codex compared all 31 release files against the
+local project, verified both systemd units with their Node 22 path adjustment,
+and installed the operator-provided Firebase Admin credential outside Git.
+The root-owned file has mode 0600. The service reads it via systemd.
+
+**Verification** · A temporary process read Firestore and queried Firebase
+Authentication. The [pilot job](../functions/src/vps/provision.ts) exited
+successfully. A separate read confirmed the family claim and profile,
+two synthetic elders, one family link and no other pilot roles. The user
+still needs to activate the account and give consent in the app.
+
+The [API and WIB scheduler](../functions/src/vps/server.ts) started as a
+single service enabled at boot. On the VPS, GET `/healthz` returned 200.
+POST `/v1/getSession` without a token returned 401. The only API listener
+was `127.0.0.1:8787`. The emulator-only manual sweep endpoint returned
+404. A repeat check at 06:30 WIB found the same process, zero restarts
+and no reported service errors. Read-only Firestore queries returned two
+active elders for the scheduler and one for the family. Complaint and
+retry queue queries also succeeded. The test did not trigger a reminder,
+change the system clock or reboot the host.
+
+## 16 December 2026 · Public API on HTTPS
+
+**Scope** · Slice 6, F1–F3, technical quality and reliability. With operator
+approval, Codex added one DNS A record for the API with a 300-second TTL.
+All four authoritative nameservers returned the expected address. The root
+domain was left untouched. Two separate Nginx virtual hosts handle HTTP
+certificate challenges and the HTTPS API. The backend still listens on
+loopback. The existing sites retained their configuration checksums and
+the comparison site retained its certificate and HTTPS 200 response.
+
+**Checks** · Certificate validation succeeded before issuance. From outside
+Azure, [GET /healthz](https://api.sigaplansia.my.id/healthz) returned 200
+with `ok: true`. An unauthenticated POST to `/v1/getSession` returned 401.
+Plain HTTP access to `/healthz` and the HTTPS site root both returned 404.
+The Certbot timer is active. The certificate has a dedicated deploy hook
+that checks the Nginx configuration before reloading. The first renewal
+simulation hit a staging rate limit. A retry after the requested delay
+succeeded for the API certificate. The existing sites' configuration
+checksums and the comparison site's TLS fingerprint still matched.
+
+**Android test build** · Built the ARM64 release from the cloud entry
+point with the new HTTPS origin, FCM enabled and one approved fictional
+family number. A temporary build copy used a single Gradle worker with
+minification and resource shrinking disabled. Verified the package ID,
+development certificate, API origin, Firebase project and family number
+in the APK. The original build and checksum are under `app/build/cloud_qa`.
+No installation or production signing took place.
+
+**Pending** · Scheduled job outcomes, phone sign-in, an authenticated Daily
+Check over mobile data and FCM delivery remain unverified. See the
+[deployment runbook](VPS.md). Team review and publication are pending.
+
+## 16 December 2026 · Interactive website and pilot download
+
+**Scope** · Help visitors explore the care workflow without a login.
+The [landing page](https://sigaplansia.my.id/) uses Indonesian by default and
+offers English. Visitors can rotate a phone, switch between three role
+previews and try a Daily Check with synthetic data. Puskesmas remains a
+simulation. Closing the dialog clears the answers. This path does not
+contact the API, Firebase or an SMS service.
+
+**Checks** · The release build validated the development-signed family
+APK against its SHA-256. The local Chrome suite passed at
+320, 360, 375, 390, 710, 768, 1024, 1280, 1440 and 1920 pixels. Checks
+included both Daily Check outcomes, three role controls, drag rotation,
+feature dialogs, FAQ, translation, mobile navigation, the download,
+animated WebGL and fallback assets. The tablet layout was adjusted and
+retested. These browser checks do not establish Android
+login, a physical-device Daily Check or push delivery.
+
+**Deployment** · The operator added the apex A record with a 300-second
+TTL. The [public website](https://sigaplansia.my.id/) now redirects HTTP
+to HTTPS and serves the approved family test APK. All 20 files in Azure
+release `3be160a124c9f068` and their public downloads matched the build
+manifest. The 28,103,998-byte APK had SHA-256
+`c318a3199a8940bc50bfc5a5cab657bd86d9055f07985c408f96fb82f6a23f5d`.
+
+**Live checks** · On 16 December WIB, `node test.mjs --public` passed at
+all ten widths, including the direct demo link and APK download. The
+certificate for the apex domain passed a Certbot renewal simulation.
+The timer was active. The API health check and existing site returned
+HTTP 200 with unchanged TLS fingerprints. Existing Nginx configuration
+hashes matched before and after activation. The three pre-existing
+Nginx warnings remained unchanged.
+
+**Assistance** · Codex assisted with implementation, browser tests and
+deployment. ImageGen created the static family illustration. Interactive
+objects use Three.js geometry and a CSS phone. Team review and GitHub
+publication of these changes are pending.
+
+## 16 December 2026 · Interactive garden preview and deployment
+
+The [landing page](https://sigaplansia.my.id/) now has an interactive garden
+scene. A morning reminder opens Daily Check, the afternoon example
+explains missing check-ins, and the night example opens the seven-day
+summary feature. These are illustrated examples. The APK and server
+schedule are unchanged.
+
+Codex assisted with the layout, animated Three.js butterflies, controls,
+deployment and browser tests. ImageGen created the garden and sky artwork.
+
+**Local verification** · The release build and Chrome tests passed at
+eleven viewport widths, including the time controls at 1366 × 768,
+reduced motion and a WebGL-disabled phone viewport. All 24 files served
+by the preview matched the build manifest.
+
+**Azure deployment** · With operator approval, the [live website](https://sigaplansia.my.id/)
+switched to release `fe792c37d1d417c3`. The previous release
+`3be160a124c9f068` remains available for rollback. The switch preserved
+the family test APK. No DNS, TLS, Nginx or API changes were needed.
+
+**Public verification** · HTTP redirected to HTTPS. All 24 files downloaded
+over HTTPS matched the SHA-256 manifest. Running `node test.mjs --public`
+from `landing/` passed at eleven widths from 320 to 1920 pixels. Checks
+included all three times of day, the [Daily Check demo](https://sigaplansia.my.id/#demo),
+phone rotation, language switching, WebGL animation and fallback, and
+the APK download. The API and the other monitored site retained HTTP 200
+and their original TLS fingerprints. GitHub publication of this work and
+physical Android pilot testing remain pending.
+
+## 16 December 2026 · Four synthetic accounts and Android messaging
+
+**Scope** · Slice 6, F1–F7, functionality and reliability. With operator
+approval, Codex configured three additional fictional numbers in Firebase
+Phone Auth. The family code is unchanged. All four codes are distinct
+and remain in Firebase. The provisioning service created the missing
+pilot slots and linked both seniors to Dewi. Each user must still confirm
+their profile and consent. Bima needs Kader verification and an accepted
+invitation to access an elder.
+
+**Azure** · Verified identity, claim, phone and service area for all four
+[accounts](VPS.md#four-account-android-pilot). Eight read-only queries
+succeeded against cloud Firestore. The family has one link, the Kader
+has two seniors, and the neighbor and simulated Puskesmas start with no
+assignments. Scheduled jobs finished at 08:30:13 and 16:00:07 WIB. Two
+open alerts predated the Kader account. Their original failed attempts
+remain recorded.
+
+**Recovery** · [Device registration](../functions/src/vps/push.ts) can
+return an eligible open alert from today to the five-minute retry queue
+when its assigned Kader registers. It preserves the alert ID, deadline and
+three-attempt budget. The [Flutter client](../app/lib/src/access/device_push.dart)
+checks permission after activation, shows status and retry, handles token
+changes and disconnects on logout. Foreground messages request an
+authorized dashboard refresh. The Android cloud target configures native
+messaging before Dart starts.
+
+**Checks** · Flutter analysis was clean. All 75 Flutter tests passed
+after a [logout regression test](../app/test/device_push_test.dart)
+exposed a wait for listener cleanup. Token removal now proceeds independently
+of plugin cancellation. TypeScript compiled, 9 unit tests and 11
+[VPS scenarios](../functions/test/vps.integration.cjs) passed. The latter
+used isolated Auth and Firestore emulators and a simulated FCM transport.
+They covered concurrent retries, denial paths, card visibility, a seven-day
+referral round trip and rejection of queued checks after unlinking. Firebase
+accepted an independent validation-only FCM request with HTTP 200. There
+were zero registered devices and no notification was sent.
+
+**Deployment** · Verified all 20 API routes and the 31-file package.
+Only the compiled push handler and retry engine differed. Activated Azure
+release `20261216T102735Z-d44a951fb28a` and retained
+`20261215T190936Z` for rollback. External HTTPS health returned 200.
+Unauthenticated session and device registration calls returned 401.
+The API remained active with zero automatic restarts. DNS, Nginx,
+the website, its family APK and other sites were unchanged.
+
+**Client artifacts** · Flutter Web release compiled locally with the Azure
+origin. The optimized Android ARM64 build used one Gradle worker and a 2 GB
+heap in an isolated copy. The source hashes matched the workspace. Verified
+the signature against the family APK, version code 2, Android permission,
+five native Firebase resources, API origin and four fictional numbers.
+The development-signed APK, digest and R8 mapping are in the ignored
+`app/build/cloud_qa` directory. The website still serves its original APK.
+
+| Artifact | Size in bytes | SHA-256 |
+| --- | ---: | --- |
+| `SigapLansia-Azure-Pilot-arm64.apk` | 21,367,239 | `79574780d0929122f8c28a1cef6cb38806fb7468bea6566f0a1e50d0a70418f7` |
+
+The separate 18-senior demo passed all six [Daily Check regression
+scenarios](../functions/test/daily.integration.cjs), including concurrent
+sweeps, a late check, the retry limit and expiration. The Android build
+reported Kotlin plugin migration warnings for three FlutterFire plugins.
+
+**Handoff** · The operator deferred [handset testing](VPS.md#on-device-handoff).
+Phone login, consent, mobile data, offline recovery and visible notification
+delivery remain open. Real SMS is outside this pilot. Codex assisted with
+the changes, tests, deployment and documentation.
+
+### Pilot commits
+
+The team authorized publication on 16 December 2026 WIB. Each commit
+below describes the behavior changed and the checks performed.
+
+| Commit | Change | Evidence |
+| --- | --- | --- |
+| [b16fe92](https://github.com/Abib04/SigapLansia_Nocturne/commit/b16fe924985477ba26d1ad6211de68665f218a8c) | Shared backend and transactional Daily Check summaries | Six emulator regression cases covered duplicate checks, late checks and retry limits. |
+| [ae0a345](https://github.com/Abib04/SigapLansia_Nocturne/commit/ae0a345856fa5a81661ae387f006e46521301020) | Authenticated API, pilot accounts, WIB jobs and recovery of missed alerts | HTTPS health returned 200. Requests without a session returned 401. |
+| [d35fbf4](https://github.com/Abib04/SigapLansia_Nocturne/commit/d35fbf465e0dcc80a806a22758d9aacefd28cb80) | Flutter cloud login, scoped offline storage and Android notifications | Web and ARM64 release builds compiled. Physical notification display is pending. |
+| [d6db2e4](https://github.com/Abib04/SigapLansia_Nocturne/commit/d6db2e46838c9181a2fcb9f7216a861f96758c91) | Test coverage for roles, consent, reminders, referrals and revoked access | 75 Flutter tests, 9 Node tests and 11 isolated VPS scenarios passed. |
+| [dfbb86c](https://github.com/Abib04/SigapLansia_Nocturne/commit/dfbb86cf0764654d74687df1dab21e904f781635) | Ubuntu packaging, service templates and deployment instructions | Verified the 31-file archive and retained the previous Azure release for rollback. |
 
 ## Remaining daily targets (WIB, planned)
 

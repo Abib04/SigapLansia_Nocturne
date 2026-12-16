@@ -14,6 +14,12 @@
 
 ## 1. Executive Summary & Final Phase Objectives
 
+**15 December deployment decision** · The [VPS pilot](VPS.md) keeps Firebase
+Authentication, Firestore and optional Android FCM. The Ubuntu service
+hosts the TypeScript operations and WIB schedule. F1–F7 retain their role
+and consent requirements. F8 is limited to the isolated emulator. Live
+deployment and physical delivery must be verified separately.
+
 SigapLansia coordinates home care for elders in **Posyandu Melati, Kelurahan Gedongkiwo, Kemantren Mantrijeron, Yogyakarta**. Three roles share one workflow: **Caregiver**, **Kader / Posyandu** and **Puskesmas (simulated)**. Family and verified neighbors are two Caregiver types. The target stack is Flutter and Firebase; all decisions are deterministic. No in-product AI or medical diagnosis.
 
 A cadre registers an elder and a Caregiver. The Caregiver signs in, confirms their profile and consents. A linked Caregiver records a Daily Check or submits a concern. A missed check creates a separate cadre task. A cadre follows up and records the outcome, optionally routing a concern to Puskesmas Mantrijeron (simulation). Emergency help is reachable without waiting for a report, referral or response.
@@ -32,7 +38,7 @@ A cadre registers an elder and a Caregiver. The Caregiver signs in, confirms the
 | Boundary | Mandatory Rule | Enforcement Layer |
 | :--- | :--- | :--- |
 | **Non-Diagnostic Rule** | Zero medical diagnoses, zero disease probability scores, zero prescription/treatment advice. All check-ins and danger signs record observations and route human coordination only. | UI copywriting, Code review, Static checks |
-| **Zero In-Product AI** | No LLM, ML, or predictive health scoring inside the app or backend. All alerts, priority rankings (`P1`/`P2`), 3-elder cap, and danger-sign triggers are deterministic rules. | Backend Cloud Functions & Client Domain Layer |
+| **Zero In-Product AI** | No LLM, ML, or predictive health scoring inside the app or backend. All alerts, priority rankings (`P1`/`P2`), 3-elder cap, and danger-sign triggers are deterministic rules. | Server and Flutter domain logic |
 | **Pilot Area & Synthetic Data** | Single simulated Posyandu Lansia area (**Posyandu Melati, Kelurahan Gedongkiwo, Kemantren Mantrijeron, Yogyakarta City**). 100% privacy-safe synthetic profiles (18 elders, 5 Caregivers (3 family, 2 neighbors), 2 cadres, 1 simulated Puskesmas nurse). | Seed scripts & Documentation |
 | **Simulated Puskesmas Scope** | Puskesmas Nurse workflow runs strictly on synthetic accounts with explicit UI disclosure (`SIMULATED V1 WORKFLOW — No Live Puskesmas API`). | UI Badges, README, Deck |
 | **Emergency Channel Scope** | Open `tel:119` or WhatsApp (`wa.me`) for a saved contact via `url_launcher`. No unverified service numbers. Does NOT imply ambulance API integration or guaranteed ETA. | Client Intent Layer & UI Disclaimer |
@@ -205,7 +211,7 @@ The cadre registers a neighbor under F1, verifies identity and community relatio
 ### F7. Elder Profile & Home Visit Routing (Cadre & Caregiver)
 - Cadres register/manage synthetic elder records in Kelurahan Gedongkiwo (`lives_alone` toggle + `lat_lng`). Cadres can correct operational fields and manage links, but cannot submit Daily Checks. Never expose elder details outside the authorized scope. One-tap **"Open Directions"** launches native Google Maps (`geo:` / `https://maps.google.com/?q=lat,lng`) via `url_launcher`.
 
-### F8. Demo Reset & Judge Audit Controls (Demo Mode Only)
+### F8. Demo Reset & Judge Audit Controls (Local Emulator Only)
 - Authenticated **Demo Control Drawer** (cadre demo account when `DEMO_MODE=true`):
   1. **"Run 16:00 WIB Missed-Check Sweep Now"** -> invokes real Cloud Function `triggerDemoMissedCheckSweep`.
   2. **"Reset Synthetic Gedongkiwo Demo State"** -> invokes Cloud Function `resetDemoSeed`.

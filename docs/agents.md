@@ -8,7 +8,7 @@ Read this file, [PRD](prd.md), [architecture](architecture.md), [design system](
 
 ## 1. Non-Negotiable Architecture & Product Rules
 
-1. **Zero In-Product AI:** Never integrate any LLM, Gemini API, OpenAI API, or ML diagnostic package inside the Flutter client or Firebase Functions. All business logic MUST remain deterministic and auditable.
+1. **Zero In-Product AI:** Never integrate any LLM, Gemini API, OpenAI API, or ML diagnostic package inside the Flutter client or server operations. All business logic MUST remain deterministic and auditable.
 2. **Strict Non-Diagnostic Boundary:** Never infer diagnoses, give treatment instructions or show clinical risk scores. Label synthetic family-reported facts and simulated coordination notes clearly.
 3. **Adaptive SDK Configuration:** Before generating `pubspec.yaml` or `functions/package.json`, inspect the local environment (`flutter --version`, `dart --version`, `node --version`, `firebase --version`). Match Dart SDK constraints and resolve compatible stable package versions without breaking local builds.
 4. **State Management & Routing:** Use **Flutter Riverpod** (`flutter_riverpod`) and **GoRouter** (`go_router`). Do not mix Provider, GetX, or Bloc into the codebase.
@@ -21,7 +21,7 @@ Read this file, [PRD](prd.md), [architecture](architecture.md), [design system](
 
 1. **NO Hardcoded Secrets or Binaries:** Never commit Firebase Admin service account JSON keys, `.env` files containing private tokens, keystore passwords, or `*.fig` binaries. Maintain `.gitignore` and `.env.example` strictly.
 2. **NO Wildcard Firestore Rules:** `allow read, write: if true;` is STRICTLY FORBIDDEN even during development. Use the least-privilege RBAC rules defined in `docs/architecture.md`.
-3. **NO Client-Side Role Elevation:** Client code must NEVER write `role`, `assigned_elder_count`, `seven_day_summary`, `push_status`, or `push_attempts`. All privileged state transitions MUST execute through verified Firebase Cloud Functions (`callables/`).
+3. **NO Client-Side Role Elevation:** Client code must NEVER write `role`, `assigned_elder_count`, `seven_day_summary`, `push_status`, or `push_attempts`. All privileged state transitions run through authenticated server operations. The [VPS](VPS.md) and Firebase emulator share the TypeScript handlers in `functions/src/callables/`.
 4. **Atomic Concurrency Enforcement:**
    - Claiming a Missed-Check Alert (`acknowledgeMissedAlert`) MUST use a Firestore Transaction checking `status == 'open'`.
    - Escalating a Missed-Check Alert to a Complaint (`resolveMissedAlert`) MUST update `alerts/{id}` and create `complaints/{new_id}` atomically in the same transaction.
@@ -48,7 +48,7 @@ Work in order. Day labels are progress reports, not completion certificates. Doc
 - **Slice 0 — Foundation & Governance:** Initialize Flutter app (Android + Web) + Firebase config + `docs/` + `firestore.rules` + `firestore.indexes.json` + `.gitignore` (excluding `*.fig` and `_design_refs/`) + `.env.example` + initial `README.md` + `AppTheme` (`Poppins` + Material 3 Light tokens) + `functions/` TypeScript setup with `gedongkiwoSeedData.ts`.
 - **Slice 1 — Auth RBAC & Elder Core:** Cadre-only elder and Caregiver registration + family linking + `+62` Phone OTP + demo-only quick-fill + personal consent + GoRouter three shells / four permission claims + Maps. Block unverified or unlinked access. Test disabled, missing and cross-area profiles.
 - **Slice 2 — Daily Check & Derived 7-Day Summary:** Linked Caregiver only: 3-question visual Daily Check (<30s), one per elder per WIB date + offline outbox and conflict handling + `onDailyCheckWrite` Cloud Function syncing `emergency_cards/current.seven_day_summary`.
-- **Slice 3 — Missed-Check Engine & Closed-Loop Follow-Up *(Judge 1 Centerpiece)*:** Pure `missedCheckEngine.ts` + `fcmRetryEngine.ts` + 3 Cloud Scheduler Jobs + `triggerDemoMissedCheckSweep` + `acknowledgeMissedAlert` + `resolveMissedAlert` + `MissedCheckQueueScreen` + `MissedCheckFollowUpSheet`. Prove P1/P2 ordering, single ownership, method, 10-character minimum, three outcomes, late check and retry behavior.
+- **Slice 3 — Missed-Check Engine & Closed-Loop Follow-Up *(Judge 1 Centerpiece)*:** Pure `missedCheckEngine.ts` + `fcmRetryEngine.ts` + 3 scheduled server jobs + `triggerDemoMissedCheckSweep` + `acknowledgeMissedAlert` + `resolveMissedAlert` + `MissedCheckQueueScreen` + `MissedCheckFollowUpSheet`. Prove P1/P2 ordering, single ownership, method, 10-character minimum, three outcomes, late check and retry behavior.
 - **Slice 4 — Complaint Queue & Simulated Nurse Referral:** Submit Complaint + 6-state Complaint Queue + Cadre Follow-Up/Home Visit + Refer to Nurse + assigned simulated Puskesmas inbox, coordination reply and cadre-only final resolution.
 - **Slice 5 — Emergency Support & Volunteer 3-Elder Cap:** 6 Danger Signs + Offline 7-Day Emergency Card + `tel:119` & WhatsApp `wa.me` + cadre verification/invitation + `respondVolunteerInvitation` (3-elder cap). Only linked family edits reported card data. Test decline, unlink and concurrent acceptance.
 - **Slice 6 — Testing, Hardening & Deployment:** Unit tests (`missedCheckEngine`, `fcmRetryEngine`), Firestore Rules emulator tests, `resetDemoSeed`, `docs/uat_report.md` template/results, Android Release APK + Firebase Hosting Web Deployment, and final `README.md`.
