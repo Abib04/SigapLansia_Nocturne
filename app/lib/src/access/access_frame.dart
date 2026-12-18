@@ -17,6 +17,7 @@ Future<void> showSupport(
   VoidCallback? reports,
 }) async {
   final session = access.session!;
+  if (page == SupportPage.notifications) access.markChecksSeen();
   final signOut = await Navigator.of(context).push<bool>(
     MaterialPageRoute<bool>(
       builder: (sheet) => Scaffold(
@@ -373,7 +374,12 @@ class AccessPage extends StatelessWidget {
                           ),
                         ),
                         if (signedIn && regular) ...[
-                          const SizedBox(width: 12),
+                          IconButton(
+                            tooltip: 'Refresh',
+                            color: AppColors.secondary,
+                            onPressed: access.busy ? null : access.refresh,
+                            icon: const Icon(Icons.refresh_rounded),
+                          ),
                           IconButton.filledTonal(
                             tooltip: 'Notifications',
                             onPressed: () => showSupport(
@@ -387,6 +393,7 @@ class AccessPage extends StatelessWidget {
                             ),
                             icon: Badge(
                               isLabelVisible:
+                                  access.hasNewChecks ||
                                   session!.alerts.any(
                                     (a) => a['status'] == 'open',
                                   ) ||
@@ -610,6 +617,14 @@ class RoleNavigation extends StatelessWidget {
 
 List<_Activity> _activityFor(AccessSession session) {
   final cards = <_Activity>[
+    for (final entry in session.dailyReceipts)
+      _Activity(
+        Icons.fact_check_outlined,
+        'Daily Check received',
+        'A Caregiver completed today’s check for ${entry.senior}.',
+        false,
+        entry.time,
+      ),
     if (session.reminder)
       const _Activity(
         Icons.calendar_today_outlined,

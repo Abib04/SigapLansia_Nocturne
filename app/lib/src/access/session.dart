@@ -83,6 +83,23 @@ class AccessSession {
         ),
       );
       if (role == AccountRole.cadre) {
+        // Only server-confirmed checks for this Kader and this WIB day.
+        // Derive the inbox from history even if Android notifications are off.
+        final today = data['today'];
+        for (final senior in elders) {
+          if (senior['assigned_to_me'] != true || today is! String) continue;
+          for (final check in (senior['history'] as List? ?? const [])) {
+            if (check['date_key'] != today || check['created_ms'] is! int)
+              continue;
+            dailyReceipts.add((
+              id: senior['id'] as String,
+              day: today,
+              senior: senior['full_name'] as String,
+              time: check['created_ms'] as int,
+            ));
+            break;
+          }
+        }
         managed.addAll(
           ((data['managed'] ?? []) as List).map((r) => Data.from(r as Map)),
         );
@@ -116,6 +133,7 @@ class AccessSession {
   bool allowReset = false;
   final List<Data> neighbors = [], invitations = [];
   final List<Data> alerts = [], complaints = [], referrals = [];
+  final dailyReceipts = <({String id, String day, String senior, int time})>[];
   Data? elder(String id) => elders.where((row) => row['id'] == id).firstOrNull;
   late final AccountRole role;
   late final bool active, verified;
@@ -258,6 +276,28 @@ class AccessController extends ChangeNotifier {
 
   final AccessGateway gateway;
   AccessSession? session;
+  final _seenChecks = <String>{};
+  String? _seenBy;
+
+  bool get hasNewChecks {
+    final current = session;
+    return current != null &&
+        current.dailyReceipts.any(
+          (entry) => !_seenChecks.contains('${entry.id}:${entry.day}'),
+        );
+  }
+
+  void markChecksSeen() {
+    final current = session;
+    if (_disposed || current == null || !hasNewChecks) return;
+    if (_seenBy != current.uid) _seenChecks.clear();
+    _seenBy = current.uid;
+    for (final entry in current.dailyReceipts) {
+      _seenChecks.add('${entry.id}:${entry.day}');
+    }
+    notifyListeners();
+  }
+
   bool busy = false;
   String? error;
   String path = '/start';

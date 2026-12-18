@@ -38,9 +38,10 @@ class MainActivity : FlutterActivity() {
 
         // Only local copy may appear on the lock screen. Taps go through the
         // ordinary authenticated app entry point, with no patient identifiers.
-        val text = when (tag) {
-            "reminder" -> R.string.care_reminder
-            "follow-up" -> R.string.care_follow_up
+        val text = when {
+            tag == "reminder" -> R.string.care_reminder
+            tag == "follow-up" -> R.string.care_follow_up
+            tag?.startsWith("check_") == true -> R.string.care_check_received
             else -> R.string.care_update
         }
         val launch = Intent(this, MainActivity::class.java).apply {

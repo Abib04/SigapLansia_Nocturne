@@ -3,6 +3,7 @@
     <string name="care_channel_name">Daily checks and follow-ups</string>
     <string name="care_channel_description">Caregiver reminders, missed checks and updates from your Kader.</string>
     <string name="care_reminder">A daily check is due. Open SigapLansia.</string>
+    <string name="care_check_received">A Caregiver submitted a Daily Check. Open SigapLansia.</string>
     <string name="care_follow_up">A check needs follow-up. Open SigapLansia.</string>
     <string name="care_update">New update. Check your SigapLansia dashboard.</string>
 </resources>
