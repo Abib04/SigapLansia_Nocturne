@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -30,6 +31,36 @@ class SmsAccess {
     'SMS verification is unavailable. Contact the team or try later.',
   );
 
+  static AccessError _limitError(String body) {
+    // Only show known messages. A proxy may return HTML for a rate limit.
+    try {
+      final payload = jsonDecode(body);
+      final error = payload is Map ? payload['error'] : null;
+      final details = error is Map ? error['details'] : null;
+      final reason = details is Map ? details['reason'] : null;
+      if (reason == 'phone_daily') {
+        return const AccessError(
+          'Daily SMS limit for this number reached. Try again after midnight WIB.',
+        );
+      }
+      if (reason == 'team_daily') {
+        return const AccessError(
+          'Daily SMS limit for the team reached. Try again after midnight WIB.',
+        );
+      }
+      if (reason == 'cooldown') {
+        return const AccessError(
+          'Wait one minute after your last SMS request before trying again.',
+        );
+      }
+    } on FormatException {
+      // Use the generic fallback for non-JSON responses.
+    }
+    return const AccessError(
+      'SMS limit reached. Wait before requesting another code.',
+    );
+  }
+
   Future<String> _post(Data data, {required bool verify}) async {
     final client = createClient();
     try {
@@ -46,11 +77,9 @@ class SmsAccess {
       final response = await client
           .send(request)
           .then(http.Response.fromStream)
-          .timeout(const Duration(seconds: 20));
+          .timeout(const Duration(seconds: 45));
       if (response.statusCode == 429) {
-        throw const AccessError(
-          'SMS limit reached. Wait before requesting another code.',
-        );
+        throw _limitError(response.body);
       }
       if (response.statusCode == 400) {
         throw verify
@@ -73,9 +102,17 @@ class SmsAccess {
       return value;
     } on AccessError {
       rethrow;
+    } on TimeoutException {
+      throw AccessError(
+        verify
+            ? 'Verification timed out. Check your connection before trying again.'
+            : 'The server took too long. Wait one minute before requesting another SMS.',
+      );
     } catch (_) {
-      throw const AccessError(
-        'Could not confirm SMS delivery. Check your connection and try again later.',
+      throw AccessError(
+        verify
+            ? 'Could not confirm verification. Check your connection and try again later.'
+            : 'Could not confirm SMS delivery. Check your connection and try again later.',
       );
     } finally {
       client.close();

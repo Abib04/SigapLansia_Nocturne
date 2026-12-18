@@ -90,6 +90,104 @@ void main() {
     },
   );
 
+  test(
+    '429 distinguishes cooldown and daily limits, even behind a proxy',
+    () async {
+      for (final entry in {
+        'phone_daily': 'this number',
+        'team_daily': 'the team',
+        'cooldown': 'one minute',
+        'unknown': 'Wait before',
+        'html': 'Wait before',
+      }.entries) {
+        final body = entry.key == 'html'
+            ? '<html>429</html>'
+            : jsonEncode({
+                'error': {
+                  'details': {'reason': entry.key},
+                },
+              });
+        final service = SmsAccess(
+          api,
+          (_) async => fail('Unexpected sign-in'),
+          client: () => MockClient((_) async => http.Response(body, 429)),
+        );
+        await expectLater(
+          service.request(phone),
+          throwsA(
+            isA<AccessError>().having(
+              (e) => e.message,
+              'reason',
+              contains(entry.value),
+            ),
+          ),
+        );
+      }
+    },
+  );
+
+  testWidgets('request and verification tolerate a 30 second response', (
+    tester,
+  ) async {
+    var calls = 0;
+    var signedIn = false;
+    final service = SmsAccess(
+      api,
+      (_) async => signedIn = true,
+      client: () => MockClient((_) async {
+        calls++;
+        await Future<void>.delayed(const Duration(seconds: 30));
+        return calls == 1
+            ? ok({'challenge': challenge})
+            : ok({'token': 'signed'});
+      }),
+    );
+    final request = service.request(phone);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 30));
+    final check = await request;
+    final verification = check('012345');
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 30));
+    await verification;
+    expect(signedIn, isTrue);
+    expect(calls, 2);
+  });
+
+  testWidgets('request times out at 45 seconds without a second send', (
+    tester,
+  ) async {
+    var calls = 0;
+    final service = SmsAccess(
+      api,
+      (_) async => fail('Unexpected sign-in'),
+      client: () => MockClient((_) async {
+        calls++;
+        await Future<void>.delayed(const Duration(seconds: 46));
+        return ok({'challenge': challenge});
+      }),
+    );
+    var expired = false;
+    final result = expectLater(
+      service.request(phone),
+      throwsA(
+        isA<AccessError>().having(
+          (e) => e.message,
+          'timeout',
+          contains('too long'),
+        ),
+      ),
+    ).then((_) => expired = true);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 44));
+    expect(expired, isFalse);
+    await tester.pump(const Duration(seconds: 1));
+    expect(expired, isTrue);
+    await result;
+    await tester.pump(const Duration(seconds: 1));
+    expect(calls, 1);
+  });
+
   test('rejected or expired code cannot start Firebase session', () async {
     var signedIn = false;
     final service = SmsAccess(
