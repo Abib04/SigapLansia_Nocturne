@@ -131,11 +131,13 @@ function openPanel(kind){
  if(kind==='download'){
   const cta=__APK__?`<a class="button" download href="${__APK__}">${ic('download')} ${t('Unduh APK','Download APK')} · ${english?__APK_MB__:__APK_MB__.replace('.',',')} MB</a>`:`<p>${t('APK tersedia pada rilis publik.','APK available on the public release.')}</p>`;
   show(`${label('smartphone',t('Android · Versi uji','Android · Test build'))}<h2>${t('SigapLansia untuk Android','SigapLansia for Android')}</h2>
-  <p>1.0.0 (build 12) · Android 7.0+ · ARM64</p>
+  <p>1.0.0 (build 13) · Android 7.0+ · ARMv7, ARM64, x86-64</p>
+  <p>${t('APK ini memakai tanda tangan pengembangan. Gunakan data lansia fiktif saat menguji aplikasi.','This APK is signed with a development key. Use fictional senior records during testing.')}</p>
+  ${cta}
+  <p>${t('Buka aplikasi setelah memperbarui. Izinkan notifikasi dan aktifkan banner atau notifikasi mengambang di pengaturan HP.', 'Open the app after updating. Allow notifications and enable banners or floating notifications in your phone settings.')}</p>
   <div class="box"><b>${t('Pendaftaran Kader','Kader registration')}</b>${t('Untuk membuat Posyandu, ketuk “Need an account? Contact your volunteer” lalu “Register as a Kader”. Pendamping dan petugas Puskesmas masuk dengan nomor Indonesia (+62) yang didaftarkan Kader.', 'To create a Posyandu, tap “Need an account? Contact your volunteer” and then “Register as a Kader”. Caregivers and clinic staff sign in with the Indonesian number (+62) registered by their Kader.')}</div>
   <p><b>${t('OTP lewat SMS','SMS verification')}</b> ${t('Gunakan nomor Kader yang disetujui tim atau nomor yang didaftarkan Kader. Traccar Cloud meneruskan nomor dan kode ke HP tim yang mengirim SMS. Masukkan enam digit hanya di aplikasi. Jangan balas SMS atau bagikan kode.', 'Use an approved Kader number or a number registered by your Kader. Traccar Cloud forwards your number and code to the team phone that sends the SMS. Enter the six digits in the app only. Never reply or share the code.')}</p>
-  <p>${t('APK ini memakai tanda tangan pengembangan. Gunakan data lansia fiktif saat menguji aplikasi.','This APK is signed with a development key. Use fictional senior records during testing.')}</p>
-  ${cta}<button class="minor" data-act="restart">${t('Coba demo web','Try the web demo')}</button>`);return;
+  <button class="minor" data-act="restart">${t('Coba demo web','Try the web demo')}</button>`);return;
  }
  if(kind==='privacy'){
   show(`${label('shield-check','SigapLansia')}<h2>${t('Privasi & data uji','Privacy & test data')}</h2>

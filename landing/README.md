@@ -37,19 +37,22 @@ motion and a WebGL-disabled case. The suite covers both Daily Check result
 branches, the role buttons, phone drag and rotation, animated WebGL, FAQ, English
 copy, mobile navigation and the release download when available.
 
-Run `npm test -- --public` to exercise the [published site](https://sigaplansia.my.id/)
+Run `node test.mjs --public` to exercise the [published site](https://sigaplansia.my.id/)
 over HTTPS. This mode requires a working Android APK link. It checks the
 downloaded file name and SHA-256 without installing the app and writes
 screenshots to `build/test-public/`.
+Check that the first line shows `Testing https://sigaplansia.my.id`.
+Some PowerShell configurations drop the flag when passing it through npm.
 The tests use only sample answers and require no sign-in.
 
 ## Release
 
 1. Place the approved development-signed test build at
-   `../app/build/cloud_qa/SigapLansia-1.0.0-12-arm64.apk`. This release uses
+   `../app/build/cloud_qa/SigapLansia-1.0.0-13-universal.apk`. The APK supports
+   ARMv7, ARM64 and x86-64 on Android 7.0 or later. This release uses
    [Traccar Cloud](../docs/VPS.md#traccar-cloud-and-firebase-custom-authentication)
    and the team SIM. Use only synthetic senior data. Preserve the versioned
-   URLs for builds 6, 8, 10 and 11. Builds 8 and 10 need the previous SMS provider.
+   URLs for builds 6, 8, 10, 11 and 12. Builds 8 and 10 need the previous SMS provider.
 2. Run `npm run release` then `npm test`. The build checks the expected
    APK SHA-256 pinned in [build.mjs](build.mjs) and fails on a mismatch.
    The download test pins the expected SHA-256 independently in [test.mjs](test.mjs).

@@ -114,7 +114,8 @@ try {
  await mobile.click('summary >> nth=1');assert(await mobile.isVisible('details[open] p'));
  await mobile.click('.top-cta');
  assert.match(await mobile.innerText('dialog'),/Pendaftaran Kader/);
- assert.match(await mobile.innerText('dialog'),/build 12/);
+ assert.match(await mobile.innerText('dialog'),/build 13/);
+ assert.match(await mobile.innerText('dialog'),/ARMv7, ARM64, x86-64/);
  assert.match(await mobile.innerText('dialog'),/Need an account\? Contact your volunteer.*Register as a Kader/);
  assert.match(await mobile.innerText('dialog'),/OTP lewat SMS/);
  assert.match(await mobile.innerText('dialog'),/didaftarkan Kader/);
@@ -122,7 +123,7 @@ try {
  assert.doesNotMatch(await mobile.innerText('dialog'),/Message Central/);
  assert.doesNotMatch(await mobile.innerText('dialog'),/Empat akun uji|kode uji/);
  assert.match(await mobile.innerText('dialog'),/Indonesia \(\+62\)/);
- if(await mobile.locator('a[download]').count())assert.match(await mobile.innerText('dialog'),/24,6 MB/);
+ if(await mobile.locator('a[download]').count())assert.match(await mobile.innerText('dialog'),/60,8 MB/);
  await mobile.keyboard.press('Escape');
  await mobile.click('[data-open="privacy"]');
  assert.match(await mobile.innerText('dialog'),/Traccar Cloud.*HP tim.*Firebase Authentication/);
@@ -136,12 +137,12 @@ try {
  assert.match(await mobile.innerText('dialog'),/Kader registration/);
  assert.match(await mobile.innerText('dialog'),/Traccar Cloud.*team phone/);
  if(await link.count()){
-   assert.match(await link.innerText(),/24\.6 MB/);
+   assert.match(await link.innerText(),/60\.8 MB/);
    const [d]=await Promise.all([mobile.waitForEvent('download'),link.click()]);
    assert.equal(await d.failure(),null);
-   assert.equal(d.suggestedFilename(),'SigapLansia-1.0.0-12-arm64.apk');
+   assert.equal(d.suggestedFilename(),'SigapLansia-1.0.0-13-universal.apk');
    const digest=createHash('sha256').update(await readFile(await d.path())).digest('hex');
-   assert.equal(digest,'a0d485fc48a3a05b9834aa8a803ddd95da1c68f070bd37f7d712702f8ed068bd');
+   assert.equal(digest,'0ea93703dd7874b7004043cb0a7335a8855339017d8bebcd04f4d7768d6498be');
    console.log('Verified downloaded registration APK',digest);
  }
  await mobile.keyboard.press('Escape');

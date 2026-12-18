@@ -6,8 +6,8 @@ import { resolve } from 'node:path';
 
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
 const digest = data => createHash('sha256').update(data).digest('hex');
-const apk = 'SigapLansia-1.0.0-12-arm64.apk';
-const hash = 'a0d485fc48a3a05b9834aa8a803ddd95da1c68f070bd37f7d712702f8ed068bd';
+const apk = 'SigapLansia-1.0.0-13-universal.apk';
+const hash = '0ea93703dd7874b7004043cb0a7335a8855339017d8bebcd04f4d7768d6498be';
 const dir = 'build/site';
 const files = [];
 const put = async (dest, bytes) => {
@@ -21,7 +21,7 @@ const binary = resolve('../app/build/cloud_qa/', apk);
 let sizeMB = '';
 if (full) {
   const data = await readFile(binary);
-  if (digest(data) !== hash) throw Error('Build requires the verified ARM64 registration APK. Check its digest.');
+  if (digest(data) !== hash) throw Error('Build requires the verified universal Android APK. Check its digest.');
   sizeMB = (data.length / 1e6).toFixed(1);
   await put(apk, data);
 }
