@@ -10,13 +10,15 @@ const archive = path.join(out, 'sigaplansia-vps.tar.gz');
 const files = [
   'functions/package.json', 'functions/package-lock.json',
   ...['server.env.example','pilot.env.example','sigaplansia.service',
+    'sigaplansia.slice','sigaplansia-memory.conf',
     'sigaplansia-pilot.service','nginx-acme.conf.example','nginx.conf.example',
-    'firestore.vps.rules'].map(file=>'deploy/'+file),
+    'firestore.vps.rules','configure_sms.py','configure_messagecentral.py','configure_traccar.py','configure_admin.py'].map(file=>'deploy/'+file),
   'docs/VPS.md',
-  ...['domain','jobs/schedule','engines/cards','engines/complaintModel','engines/fcmRetryEngine',
+  ...['domain','jobs/schedule','engines/cards','engines/complaintModel','engines/fcmRetryEngine','engines/caregiverPush',
     'engines/missedCheckEngine','engines/sevenDaySummary','callables/access','callables/alertFollowUp',
     'callables/checks','callables/complaints','callables/referrals','callables/volunteers',
-    'vps/clock','vps/http','vps/provision','vps/push','vps/revision','vps/routes','vps/runtime','vps/server']
+    'vps/enrollment','vps/clock','vps/http','vps/provision','vps/push','vps/revision','vps/routes','vps/runtime','vps/server',
+    'vps/sms','vps/zenziva','vps/messageCentral','vps/traccar','vps/smsEligibility','vps/admin']
     .map(file=>'functions/lib/'+file+'.js'),
 ];
 for (const file of files) {

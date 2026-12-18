@@ -6,6 +6,13 @@
 **/*serviceAccount*.json
 **/*firebase-adminsdk*.json
 **/firebase-admin.json
+**/zenziva.json
+**/zenziva.env
+**/messagecentral.json
+**/messagecentral.env
+**/traccar.json
+**/traccar.env
+**/web-admin.json
 deploy/server.env
 deploy/pilot.env
 **/*.pem
