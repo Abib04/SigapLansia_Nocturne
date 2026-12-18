@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../access/session.dart';
+import '../theme/care_widgets.dart';
 import '../emergency/help.dart';
 import '../complaints/case_widgets.dart';
 import '../daily/check_panel.dart';
@@ -165,6 +166,188 @@ class _FollowUpState extends State<MissedCheckFollowUpSheet> {
     if (mounted) scrollHome(context);
   }
 
+  Future<void> selectOutcome() async {
+    if (widget.access.busy) return;
+    final regular = widget.access.publicLogin;
+    String? result;
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: !regular,
+      isScrollControlled: true,
+      builder: (sheet) => StatefulBuilder(
+        builder: (context, update) => SafeArea(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              24,
+              regular ? 12 : 0,
+              24,
+              regular ? 24 : 16,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (regular) ...[
+                  Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: AppColors.outline,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                      ),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: IconButton.filledTonal(
+                          style: IconButton.styleFrom(
+                            backgroundColor: AppColors.background,
+                            foregroundColor: AppColors.secondary,
+                          ),
+                          tooltip: 'Close',
+                          onPressed: () => Navigator.pop(sheet),
+                          icon: const Icon(Icons.close, size: 20),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Follow-up Outcome',
+                    style: Theme.of(sheet).textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: 4),
+                  const Text('Select the result of your follow-up.'),
+                  const SizedBox(height: 12),
+                ] else ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Follow-up Outcome',
+                          style: Theme.of(context).textTheme.headlineSmall,
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.pop(sheet),
+                        tooltip: 'Close',
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
+                  ),
+                  const Text(
+                    'Choose only after follow-up. A late check does not close this alert.',
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                for (final (id, label, icon, color) in const [
+                  (
+                    'resolved_safe',
+                    'Condition safe · Mark resolved',
+                    Icons.check_circle_outline,
+                    AppColors.successAccent,
+                  ),
+                  (
+                    'unreachable',
+                    'Unable to reach · Log attempt',
+                    Icons.schedule,
+                    AppColors.warningAccent,
+                  ),
+                  (
+                    'escalated_to_complaint',
+                    'Escalate to complaint queue',
+                    Icons.campaign_outlined,
+                    AppColors.primary,
+                  ),
+                  (
+                    'emergency',
+                    'Emergency help',
+                    Icons.emergency,
+                    AppColors.error,
+                  ),
+                ]) ...[
+                  Semantics(
+                    selected: result == id,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        alignment: Alignment.centerLeft,
+                        backgroundColor: result == id
+                            ? AppColors.primaryContainer
+                            : Colors.white,
+                        foregroundColor: id == 'emergency'
+                            ? AppColors.error
+                            : AppColors.secondary,
+                        side: BorderSide(
+                          color: result == id
+                              ? AppColors.primary
+                              : AppColors.outline,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                        minimumSize: const Size(48, 56),
+                        textStyle: Theme.of(sheet).textTheme.titleMedium,
+                      ),
+                      onPressed: () {
+                        if (!regular || id == 'emergency') {
+                          Navigator.pop(sheet, id);
+                        } else {
+                          update(() => result = id);
+                        }
+                      },
+                      icon: Icon(icon, color: color, size: 20),
+                      label: Text(
+                        regular
+                            ? switch (id) {
+                                'resolved_safe' => 'Monitoring completed',
+                                'unreachable' => 'Unable to reach',
+                                'escalated_to_complaint' => 'Report a Concern',
+                                _ => 'Emergency Help',
+                              }
+                            : label,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                if (regular) ...[
+                  const SizedBox(height: 4),
+                  FilledButton(
+                    onPressed: result == null
+                        ? null
+                        : () => Navigator.pop(sheet, result),
+                    child: const Text('Save Outcome'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (!mounted || selected == null || widget.access.busy) return;
+    if (selected == 'emergency') {
+      await showEmergency(
+        context,
+        widget.access,
+        alertId: widget.alert['id'],
+        elderId: widget.senior['id'],
+      );
+      return;
+    }
+    if (widget.alert['status'] != 'acknowledged' ||
+        widget.alert['acknowledged_by_uid'] != widget.access.session?.uid) {
+      return;
+    }
+    if (selected == 'escalated_to_complaint') {
+      setState(() => escalate = true);
+    } else {
+      await submit(selected);
+    }
+  }
+
   Future<void> submit(String outcome) async {
     if (widget.access.busy) return;
     if (method == null || notes.text.trim().runes.length < 10) {
@@ -228,44 +411,126 @@ class _FollowUpState extends State<MissedCheckFollowUpSheet> {
         alert['status'] == 'acknowledged' &&
         alert['acknowledged_by_uid'] == widget.access.session!.uid;
     final high = alert['priority_rank'] == 'P1';
+    final recording = widget.access.publicLogin && owned;
     final last = daysEnding(
       jakartaDateKey(DateTime.now()),
     ).map((day) => savedCheck(senior, day)).whereType<Data>().firstOrNull;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        BackLink('Back to alerts', busy ? null : widget.close),
-        Text('Missed-check detail', style: type.headlineMedium),
-        const SizedBox(height: 12),
-        SectionCard([
-          StatusLabel(
-            high ? 'P1 • LONE ELDER' : 'P2 • FAMILY CARE',
-            high: high,
-            warning: !high,
+        CareBar(
+          "${senior['full_name']} · ${senior['age']} yrs",
+          () {
+            if (!busy) widget.close();
+          },
+          backLabel: 'Back to alerts',
+          center: true,
+          bottom: recording ? 24 : 16,
+        ),
+        Text(
+          owned ? 'Follow-up' : 'Missed-check detail',
+          style: type.headlineSmall,
+        ),
+        if (recording) const SizedBox(height: 4),
+        if (owned) const Text('Choose a method and record what happened.'),
+        SizedBox(height: recording ? 24 : 12),
+        if (owned) ...[
+          if (!recording) ...[
+            Text('Follow-up method', style: type.titleMedium),
+            const SizedBox(height: 8),
+          ],
+          CareActions([
+            for (final (index, entry) in methods.entries.indexed)
+              CareAction(
+                recording
+                    ? const [
+                        'Call Caregiver',
+                        'Home Visit',
+                        'Ask a Neighbor',
+                      ][index]
+                    : entry.value,
+                'method-$index',
+                busy ? null : () => setState(() => method = entry.key),
+                active: method == entry.key,
+                outlined: true,
+              ),
+          ]),
+        ],
+        if (recording) ...[
+          const SizedBox(height: 24),
+          CarePanel(
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Verified caregiver contact',
+                        style: type.labelMedium,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        senior['contact_phone'] ??
+                            'No active Caregiver number available.',
+                        style: type.titleMedium,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.icon(
+                  onPressed: senior['contact_phone'] == null
+                      ? null
+                      : () => _open(
+                          context,
+                          Uri(scheme: 'tel', path: senior['contact_phone']),
+                          'Dialer unavailable.',
+                        ),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    textStyle: type.labelLarge,
+                  ),
+                  icon: const Icon(Icons.phone_outlined, size: 16),
+                  label: const Text('Call'),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 12),
-          Text(senior['full_name'], style: type.titleLarge),
-          Text(senior['address']),
-          AlertContacts(senior),
-          if (senior['contact_phone'] == null)
-            const Text('No active Caregiver number available.'),
-          const Divider(height: 24),
-          Text(
-            last == null
-                ? 'No recorded checks in the last seven days.'
-                : 'Last check · ${last['date_key']} · ${checkStatus(last)}',
-          ),
+          const SizedBox(height: 24),
           if (savedCheck(senior, alert['date_key']) != null)
             const Text('Late check received'),
-          const SizedBox(height: 12),
-          AlertAudit(alert),
-        ]),
-        OutlinedButton.icon(
-          onPressed: help,
-          icon: const Icon(Icons.phone_outlined),
-          label: const Text('Emergency help'),
-        ),
-        const SizedBox(height: 8),
+        ] else ...[
+          SectionCard([
+            StatusLabel(
+              high ? 'P1 • LONE ELDER' : 'P2 • FAMILY CARE',
+              high: high,
+              warning: !high,
+            ),
+            const SizedBox(height: 12),
+            Text(senior['full_name'], style: type.titleLarge),
+            Text(senior['address']),
+            AlertContacts(senior),
+            if (senior['contact_phone'] == null)
+              const Text('No active Caregiver number available.'),
+            const Divider(height: 24),
+            Text(
+              last == null
+                  ? 'No recorded checks in the last seven days.'
+                  : 'Last check · ${last['date_key']} · ${checkStatus(last)}',
+            ),
+            if (savedCheck(senior, alert['date_key']) != null)
+              const Text('Late check received'),
+            const SizedBox(height: 12),
+            AlertAudit(alert),
+          ]),
+          OutlinedButton.icon(
+            onPressed: help,
+            icon: const Icon(Icons.phone_outlined),
+            label: const Text('Emergency help'),
+          ),
+          const SizedBox(height: 8),
+        ],
         if (alert['status'] == 'open')
           FilledButton(
             onPressed: busy ? null : claim,
@@ -293,54 +558,37 @@ class _FollowUpState extends State<MissedCheckFollowUpSheet> {
             Text(attempt['note']),
           ]),
         if (owned) ...[
-          Text('Follow-up method', style: type.titleLarge),
-          const SizedBox(height: 8),
-          for (final entry in methods.entries)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(48, 52),
-                  backgroundColor: method == entry.key
-                      ? AppColors.primaryContainer
-                      : null,
-                ),
-                onPressed: busy
-                    ? null
-                    : () => setState(() => method = entry.key),
-                child: Text(
-                  method == entry.key ? '✓  ${entry.value}' : entry.value,
+          if (recording)
+            CareField(
+              'Observations',
+              child: TextField(
+                controller: notes,
+                enabled: !busy,
+                minLines: 4,
+                maxLines: 6,
+                maxLength: 400,
+                decoration: const InputDecoration(
+                  hintText: 'Describe what happened...',
+                  counterText: '',
+                  contentPadding: EdgeInsets.all(16),
                 ),
               ),
+            )
+          else
+            FactualNote(notes, 'Observation notes', enabled: !busy),
+          SizedBox(height: recording ? 24 : 12),
+          if (!escalate)
+            FilledButton.icon(
+              onPressed: busy ? null : selectOutcome,
+              iconAlignment: IconAlignment.end,
+              icon: const Icon(Icons.arrow_forward),
+              label: const Text('Select Outcome'),
+            )
+          else
+            TextButton(
+              onPressed: busy ? null : () => setState(() => escalate = false),
+              child: const Text('Cancel escalation'),
             ),
-          const SizedBox(height: 8),
-          FactualNote(notes, 'Observation notes', enabled: !busy),
-          OutlinedButton(
-            onPressed: busy ? null : () => submit('unreachable'),
-            child: const Text('Unable to reach · Log attempt'),
-          ),
-          const SizedBox(height: 16),
-          Text('Record an outcome', style: type.titleLarge),
-          const Text(
-            'Choose only after follow-up. A late check does not close this alert.',
-          ),
-          const SizedBox(height: 12),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.success),
-            onPressed: busy ? null : () => submit('resolved_safe'),
-            child: const Text('Condition safe · Mark resolved'),
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.warning,
-              backgroundColor: AppColors.warningLight,
-            ),
-            onPressed: busy ? null : () => setState(() => escalate = !escalate),
-            child: Text(
-              escalate ? 'Cancel escalation' : 'Escalate to complaint queue',
-            ),
-          ),
           if (escalate) ...[
             const SizedBox(height: 12),
             SymptomFields(
@@ -355,6 +603,25 @@ class _FollowUpState extends State<MissedCheckFollowUpSheet> {
             ),
           ],
           const SizedBox(height: 12),
+          if (recording)
+            ExpansionTile(
+              title: const Text('Alert details'),
+              children: [
+                Text(senior['address']),
+                AlertContacts(senior),
+                Text(
+                  last == null
+                      ? 'No recorded checks in the last seven days.'
+                      : 'Last check · ${last['date_key']} · ${checkStatus(last)}',
+                ),
+                AlertAudit(alert),
+                OutlinedButton.icon(
+                  onPressed: help,
+                  icon: const Icon(Icons.phone_outlined),
+                  label: const Text('Emergency help'),
+                ),
+              ],
+            ),
           FilledButton.icon(
             style: FilledButton.styleFrom(backgroundColor: AppColors.error),
             icon: const Icon(Icons.emergency_outlined),

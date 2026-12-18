@@ -4,6 +4,7 @@ import '../access/session.dart';
 import '../complaints/case_widgets.dart';
 import '../daily/outbox.dart';
 import '../theme/app_theme.dart';
+import '../theme/care_widgets.dart';
 import 'edit_card.dart';
 
 // Catalog DS01–DS06 is bundled so it remains available without a connection.
@@ -33,7 +34,7 @@ Future<void> showEmergency(
   isScrollControlled: true,
   useSafeArea: true,
   builder: (_) => FractionallySizedBox(
-    heightFactor: 0.94,
+    heightFactor: 1,
     child: _Help(access: access, elderId: elderId, alertId: alertId),
   ),
 );
@@ -49,8 +50,83 @@ class _Help extends StatefulWidget {
 class _HelpState extends State<_Help> {
   late final uid = widget.access.signedUid;
   late String? selected = widget.elderId;
-  bool loading = false, failed = false, edit = false;
+  bool loading = false, failed = false, edit = false, signs = false;
   String? message;
+  Future<void> chooseAction(List<Data> rows, String action) async {
+    final id = rows.length == 1
+        ? rows.first['id']
+        : await showModalBottomSheet<String>(
+            context: context,
+            showDragHandle: true,
+            useSafeArea: true,
+            builder: (sheet) => SafeArea(
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  const ListTile(title: Text('Choose a senior')),
+                  for (final row in rows)
+                    ListTile(
+                      leading: CareAvatar(row['full_name']),
+                      title: Text(row['full_name']),
+                      onTap: () => Navigator.pop(sheet, row['id']),
+                    ),
+                ],
+              ),
+            ),
+          );
+    if (!mounted ||
+        id == null ||
+        uid == null ||
+        uid != widget.access.signedUid) {
+      return;
+    }
+    final session = widget.access.session;
+    final source = session == null && widget.access.path == '/start'
+        ? cached
+        : session != null &&
+              session.active &&
+              !session.waiting &&
+              session.uid == uid
+        ? session.elders
+        : <Data>[];
+    final senior = source.where((r) => r['id'] == id).firstOrNull;
+    if (senior == null) return;
+    if (action == 'card') {
+      setState(() {
+        selected = id;
+        message = null;
+      });
+      return;
+    }
+    if (action == 'map') {
+      if (senior['latitude'] == null || senior['longitude'] == null) {
+        setState(() => message = 'No saved location.');
+        return;
+      }
+      await launch(
+        Uri.https('www.google.com', '/maps/search/', {
+          'api': '1',
+          'query': "${senior['latitude']},${senior['longitude']}",
+        }),
+        'Maps unavailable. Use the address on the card.',
+      );
+      return;
+    }
+    final card = Data.from(senior['card'] as Map? ?? {});
+    final phone = events(
+      card,
+      'care_contacts',
+    ).where((c) => c['role'] == 'family').firstOrNull?['phone'];
+    if (phone is! String || !RegExp(r'^\+628[1-9]\d{7,10}$').hasMatch(phone)) {
+      setState(() => message = 'No saved family contact.');
+      return;
+    }
+    await launch(
+      Uri(scheme: 'tel', path: phone),
+      'Dialer unavailable. Use the saved number.',
+    );
+  }
+
   List<Data> cached = [];
   @override
   void initState() {
@@ -109,20 +185,60 @@ class _HelpState extends State<_Help> {
           : null;
       final type = Theme.of(context).textTheme;
       final canEdit = !cachedOnly && s?.role == AccountRole.family;
+      final regular =
+          access.publicLogin &&
+          !cachedOnly &&
+          rows.isNotEmpty &&
+          widget.alertId == null;
+      final inlineCall = regular && selected == null && !signs;
+      final call = FilledButton.icon(
+        style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+        onPressed: () =>
+            launch(Uri.parse('tel:119'), 'Dialer unavailable. PSC 119.'),
+        icon: const Icon(Icons.phone_outlined),
+        label: Text(regular ? 'Call 119' : 'Open dialer · PSC 119'),
+      );
       return SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(
                 child: SingleChildScrollView(
-                  key: ValueKey((selected, edit, senior != null)),
+                  key: ValueKey((selected, edit, signs, senior != null)),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text('Emergency help', style: type.headlineMedium),
-                      const SizedBox(height: 8),
+                      CareBar(
+                        signs
+                            ? 'Warning Signs'
+                            : senior != null
+                            ? 'Emergency Card'
+                            : 'Emergency Help',
+                        () {
+                          if (signs) {
+                            setState(() => signs = false);
+                          } else if (edit) {
+                            setState(() => edit = false);
+                          } else if (selected != null &&
+                              widget.elderId == null) {
+                            setState(() {
+                              selected = null;
+                              message = null;
+                            });
+                          } else {
+                            Navigator.pop(context);
+                          }
+                        },
+                      ),
+                      if (!signs && selected == null) ...[
+                        const Text('Choose how to get immediate assistance.'),
+                        const SizedBox(height: 12),
+                        const CareArt('emergency', height: 128),
+                        const SizedBox(height: 16),
+                        if (inlineCall) ...[call, const SizedBox(height: 20)],
+                      ],
                       if ((cachedOnly || access.offline) && rows.isNotEmpty)
                         const SectionCard([
                           Text('Offline Mode — Showing Cached Summary'),
@@ -133,63 +249,144 @@ class _HelpState extends State<_Help> {
                           onPressed: readCache,
                           child: const Text('Retry loading cached cards'),
                         ),
-                      if (selected != null && senior == null)
-                        const Text('Senior details are no longer available.')
-                      else if (senior != null) ...[
-                        if (widget.elderId == null)
-                          BackLink(
-                            'All cards',
-                            () => setState(() {
-                              selected = null;
-                              edit = false;
-                              message = null;
-                            }),
+                      if (!signs) ...[
+                        if (selected != null && senior == null)
+                          const Text('Senior details are no longer available.')
+                        else if (senior != null) ...[
+                          if (edit && canEdit)
+                            EditCard(
+                              key: ValueKey(selected),
+                              access: access,
+                              senior: senior,
+                              onClose: () => setState(() => edit = false),
+                            )
+                          else
+                            _Details(
+                              senior: senior,
+                              launch: launch,
+                              onEdit: canEdit
+                                  ? () => setState(() => edit = true)
+                                  : null,
+                            ),
+                        ] else if (rows.isNotEmpty && !cachedOnly) ...[
+                          CareActions([
+                            for (final (id, label, icon) in const [
+                              ('call', 'Call Family', Icons.phone_outlined),
+                              (
+                                'card',
+                                'Emergency Card',
+                                Icons.medical_services_outlined,
+                              ),
+                              (
+                                'map',
+                                'View Location',
+                                Icons.location_on_outlined,
+                              ),
+                              (
+                                'signs',
+                                'Warning Signs',
+                                Icons.warning_amber_rounded,
+                              ),
+                            ])
+                              Material(
+                                color: AppColors.background,
+                                borderRadius: BorderRadius.circular(20),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(20),
+                                  onTap: () => id == 'signs'
+                                      ? setState(() => signs = true)
+                                      : chooseAction(rows, id),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 20,
+                                      horizontal: 4,
+                                    ),
+                                    child: Column(
+                                      children: [
+                                        Icon(
+                                          icon,
+                                          color: id == 'signs'
+                                              ? AppColors.error
+                                              : AppColors.primary,
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Text(
+                                          label,
+                                          style: type.labelLarge,
+                                          textAlign: TextAlign.center,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ], columns: 2),
+                        ] else if (rows.isNotEmpty) ...[
+                          Text('Choose a senior', style: type.titleMedium),
+                          for (final r in rows)
+                            OutlinedButton(
+                              onPressed: () =>
+                                  setState(() => selected = r['id']),
+                              child: Row(
+                                children: [
+                                  CareAvatar(r['full_name'], radius: 20),
+                                  const SizedBox(width: 12),
+                                  Expanded(child: Text(r['full_name'])),
+                                  const Icon(Icons.chevron_right),
+                                ],
+                              ),
+                            ),
+                        ] else if (!loading)
+                          const Text(
+                            'No cached card available for this account. The dialer is still available.',
                           ),
-                        if (edit && canEdit)
-                          EditCard(
-                            key: ValueKey(selected),
-                            access: access,
-                            senior: senior,
-                            onClose: () => setState(() => edit = false),
-                          )
-                        else
-                          _Details(
-                            senior: senior,
-                            launch: launch,
-                            onEdit: canEdit
-                                ? () => setState(() => edit = true)
-                                : null,
-                          ),
-                      ] else if (rows.isNotEmpty) ...[
-                        Text('Choose a senior', style: type.titleMedium),
-                        for (final r in rows)
-                          OutlinedButton(
-                            onPressed: () => setState(() => selected = r['id']),
-                            child: Text(r['full_name']),
-                          ),
-                      ] else if (!loading)
+                        const SizedBox(height: 12),
+                      ],
+                      if (signs || rows.isEmpty) ...[
+                        if (!regular) ...[
+                          Text('Six danger signs', style: type.headlineSmall),
+                          const SizedBox(height: 8),
+                        ],
                         const Text(
-                          'No cached card available for this account. The dialer is still available.',
+                          'Seek immediate help if you notice any of these signs.',
+                        ),
+                        const SizedBox(height: 16),
+                        CareActions([
+                          for (final (i, sign) in dangerSigns.indexed)
+                            CarePanel(
+                              padding: 12,
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  CareArt('sign-$i', width: 80, height: 80),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    sign,
+                                    style: type.labelLarge?.copyWith(
+                                      color: AppColors.secondary,
+                                    ),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ], columns: 2),
+                      ] else if (cachedOnly || senior != null)
+                        OutlinedButton.icon(
+                          onPressed: () => setState(() => signs = true),
+                          icon: const Icon(
+                            Icons.warning_amber_rounded,
+                            color: AppColors.error,
+                          ),
+                          label: const Text('Warning Signs'),
                         ),
                       const SizedBox(height: 12),
-                      ExpansionTile(
-                        tilePadding: EdgeInsets.zero,
-                        initiallyExpanded: rows.isEmpty,
-                        title: const Text('Six danger signs'),
-                        children: [
-                          for (final sign in dangerSigns)
-                            ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: const Icon(
-                                Icons.warning_amber_rounded,
-                                color: AppColors.error,
-                              ),
-                              title: Text(sign),
-                            ),
-                        ],
-                      ),
-                      const Text(
-                        'Opens your dialer only. Voice service is required. No call or dispatch is confirmed.',
+                      Text(
+                        regular && signs
+                            ? 'For guidance, not diagnosis.'
+                            : 'Opens your dialer only. Voice service is required. No call or dispatch is confirmed.',
+                        textAlign: TextAlign.center,
+                        style: type.labelMedium,
                       ),
                     ],
                   ),
@@ -201,19 +398,14 @@ class _HelpState extends State<_Help> {
                   style: type.labelMedium?.copyWith(color: AppColors.error),
                 ),
               const SizedBox(height: 8),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(backgroundColor: AppColors.error),
-                onPressed: () => launch(
-                  Uri.parse('tel:119'),
-                  'Dialer unavailable. PSC 119.',
+              if (!inlineCall) call,
+              if (!regular)
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(
+                    widget.alertId == null ? 'Close' : 'Back to alert',
+                  ),
                 ),
-                icon: const Icon(Icons.phone_outlined),
-                label: const Text('Open dialer · PSC 119'),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text(widget.alertId == null ? 'Close' : 'Back to alert'),
-              ),
             ],
           ),
         ),
@@ -246,33 +438,105 @@ class _Details extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(senior['full_name'], style: type.titleLarge),
-        Text("Age ${senior['age']} · ${senior['gender'] ?? 'Not reported'}"),
-        Text(senior['address']),
+        SectionCard([
+          Row(
+            children: [
+              CareAvatar(senior['full_name'], radius: 28),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(senior['full_name'], style: type.titleLarge),
+                    Text(
+                      "Age ${senior['age']} · ${senior['gender'] ?? 'Not reported'}",
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(senior['address']),
+        ], color: AppColors.secondaryContainer),
         if (updated != null)
           Text("Last sync · ${clockWib(updated)}", style: type.labelMedium),
         if (card.isEmpty) const Text('No cached card available.'),
         const SizedBox(height: 12),
-        SectionCard([
-          Text(
-            'Allergies · Family reported',
-            style: type.titleMedium?.copyWith(color: AppColors.high),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: CarePanel(
+                  color: AppColors.secondaryContainer,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.bloodtype_outlined,
+                        color: AppColors.primary,
+                        size: 20,
+                      ),
+                      Text('Blood Type', style: type.labelSmall),
+                      Text(
+                        card['blood_type'] ?? 'Unknown',
+                        style: type.headlineSmall,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: CarePanel(
+                  color: AppColors.highLight,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.warning_amber_rounded,
+                        color: AppColors.error,
+                        size: 20,
+                      ),
+                      Text(
+                        'Allergies',
+                        style: type.labelSmall?.copyWith(color: AppColors.high),
+                      ),
+                      Text(
+                        facts('allergies'),
+                        style: type.titleMedium?.copyWith(
+                          color: AppColors.high,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
-          Text(
-            facts('allergies'),
-            style: type.titleLarge?.copyWith(color: AppColors.high),
-          ),
-        ], color: AppColors.highLight),
-        Text("Blood type · ${card['blood_type'] ?? 'Unknown'}"),
+        ),
+        const SizedBox(height: 12),
         Text(
           card['verification_status'] == 'caregiver_reported'
               ? 'Caregiver-reported · Unverified'
               : 'Source unknown',
         ),
         const SizedBox(height: 8),
-        Text("Conditions · ${facts('conditions')}"),
-        Text("Medications · ${facts('medications')}"),
-        const Text('Family-reported information · Synthetic data only'),
+        for (final (icon, label, key) in [
+          (Icons.favorite_border, 'Health Conditions', 'conditions'),
+          (Icons.medication_outlined, 'Medication', 'medications'),
+        ])
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: CircleAvatar(
+              backgroundColor: AppColors.secondaryContainer,
+              child: Icon(icon, color: AppColors.primary, size: 20),
+            ),
+            title: Text(label, style: type.titleMedium),
+            subtitle: Text(facts(key)),
+          ),
+        const Text('Family-reported information'),
         if (onEdit != null)
           TextButton(
             onPressed: onEdit,
@@ -286,7 +550,9 @@ class _Details extends StatelessWidget {
         Text('Care contacts', style: type.titleLarge),
         for (final c in contacts)
           Text(
-            "${c['role'] == 'nurse_simulated'
+            "${c['role'] == 'puskesmas'
+                ? 'Puskesmas'
+                : c['role'] == 'nurse_simulated'
                 ? 'Simulated Puskesmas'
                 : c['role'] == 'cadre'
                 ? 'Kader'

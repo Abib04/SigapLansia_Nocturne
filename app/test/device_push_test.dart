@@ -7,6 +7,7 @@ import 'access_test.dart' show FakeGateway, start, tap;
 class TestPushGateway extends FakeGateway implements DeviceNotifications {
   bool granted = true, fail = false;
   int prompts = 0, deleted = 0;
+  Future<String?> Function() readToken = () async => 'first';
   String? owner = 'demo1';
   final tokens = StreamController<String>.broadcast();
   final registrations = <(String, bool)>[];
@@ -17,7 +18,7 @@ class TestPushGateway extends FakeGateway implements DeviceNotifications {
       if (prompt) prompts++;
       return granted;
     },
-    getToken: () async => 'first',
+    getToken: () => readToken(),
     updates: () => tokens.stream,
     sync: (token, enabled) async {
       if (fail) throw StateError('offline');
@@ -56,14 +57,16 @@ void main() {
         tester,
         gateway,
         testPhones:
-            '+16505550101,+16505550102,+16505550103,+16505550104,+628111000001',
+            '+6281000000101,+6281000000102,+6281000000103,+6281000000104,+628111000001,+16505550103',
       );
       await tap(tester, 'Demo phone numbers');
       expect(find.text('+628111000001'), findsNothing);
-      await tap(tester, '+16505550103');
+      expect(find.text('+16505550103'), findsNothing);
+      expect(find.text('Dewi · Kader'), findsOneWidget);
+      await tap(tester, '+6281000000103');
       expect(gateway.number, isNull);
       await tap(tester, 'Get verification code');
-      expect(gateway.number, '+16505550103');
+      expect(gateway.number, '+6281000000103');
       expect(gateway.signedIn, isFalse);
       expect(gateway.prompts, 0);
       expect(find.text('Verification code'), findsOneWidget);
@@ -80,12 +83,17 @@ void main() {
       gateway.granted = true;
       gateway.fail = true;
       await tap(tester, 'Retry');
-      expect(find.textContaining('Notification setup failed'), findsOneWidget);
+      expect(
+        find.textContaining('Could not register notifications'),
+        findsOneWidget,
+      );
       gateway.fail = false;
       await tap(tester, 'Retry');
       expect(find.text('Device registered for notifications'), findsOneWidget);
       expect(gateway.registrations, [('first', true)]);
-      await tester.tap(find.byTooltip('Sign out'));
+      await tap(tester, 'Account');
+      await tap(tester, 'Log out');
+      await tap(tester, 'Log out');
       await tester.pump();
       await tester.pumpAndSettle();
       expect(gateway.notifications.value, PushState.idle);
@@ -93,6 +101,79 @@ void main() {
       expect(gateway.registrations.last, ('first', false));
       expect(gateway.deleted, 1);
       expect(find.text('Welcome back'), findsOneWidget);
+      expect(
+        find.text('Need an account? Contact your volunteer'),
+        findsOneWidget,
+      );
+      expect(find.text('Demo phone numbers'), findsNothing);
+    },
+  );
+
+  testWidgets('Delayed FCM token recovers without another permission dialog', (
+    t,
+  ) async {
+    gateway.readToken = () async => null;
+    final push = gateway.notifications;
+    await push.start('demo1');
+    expect(push.failure, PushFailure.token);
+    gateway.tokens.add('late');
+    await t.pump();
+    await t.pump(const Duration(seconds: 20));
+    expect(push.value, PushState.ready);
+    expect(gateway.registrations, [('late', true)]);
+    expect(gateway.prompts, 1);
+  });
+
+  testWidgets('Token rotation wins over an older in-flight lookup', (t) async {
+    final first = Completer<String?>();
+    gateway.readToken = () => first.future;
+    final push = gateway.notifications;
+    final pending = push.start('demo1');
+    await t.pump();
+    gateway.tokens.add('newer');
+    await t.pump();
+    first.complete('older');
+    await pending;
+    expect(gateway.registrations, [('newer', true)]);
+    expect(push.value, PushState.ready);
+  });
+
+  testWidgets(
+    'Network recovery retries sync without login or a second prompt',
+    (t) async {
+      gateway.fail = true;
+      final push = gateway.notifications;
+      await push.start('demo1');
+      expect(push.failure, PushFailure.registration);
+      gateway.fail = false;
+      await t.pump(const Duration(seconds: 3));
+      expect(push.value, PushState.ready);
+      expect(gateway.registrations, [('first', true)]);
+      expect(gateway.prompts, 1);
+    },
+  );
+
+  testWidgets(
+    'Automatic attempts stop after two retries and logout cancels pending work',
+    (t) async {
+      var attempts = 0;
+      gateway.readToken = () async {
+        attempts++;
+        throw StateError('Unavailable');
+      };
+      final push = gateway.notifications;
+      await push.start('demo1');
+      for (final seconds in [3, 12, 60]) {
+        await t.pump(Duration(seconds: seconds));
+      }
+      expect(attempts, 3);
+      expect(push.failure, PushFailure.token);
+      await push.check(prompt: true);
+      await push.stop();
+      await t.pump(const Duration(seconds: 30));
+      expect(attempts, 4);
+      expect(push.value, PushState.idle);
+      expect(gateway.tokens.hasListener, isFalse);
     },
   );
 

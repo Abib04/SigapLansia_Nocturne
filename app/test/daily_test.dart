@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sigaplansia/src/access/session.dart';
 import 'package:sigaplansia/src/daily/outbox.dart';
-import 'access_test.dart' show FakeGateway, start, tap;
+import 'access_test.dart' show tapHint, FakeGateway, start, tap;
 import 'support/check_storage.dart';
 
 class DailyGateway extends FakeGateway {
@@ -173,23 +173,26 @@ void main() {
         ..signedIn = true;
       await start(tester, gateway);
       await tap(tester, 'Daily Check');
-      final button = find.widgetWithText(FilledButton, 'Save Daily Check');
+      final button = find.widgetWithText(FilledButton, 'Save Check');
+      expect(button, findsNothing);
+      await tap(tester, 'Yes');
+      await tap(tester, 'Yes');
       expect(tester.widget<FilledButton>(button).onPressed, isNull);
-      await tap(tester, 'Yes, taken');
-      await tap(tester, 'Yes, ate well');
-      expect(tester.widget<FilledButton>(button).onPressed, isNull);
-      await tap(tester, 'Has complaint');
-      await tap(tester, 'Save Daily Check');
-      expect(find.text('Daily Check Saved'), findsOneWidget);
+      await tap(tester, 'Something is wrong');
+      await tap(tester, 'Save Check');
+      expect(find.text('Check saved'), findsOneWidget);
       expect(find.text('Needs attention'), findsOneWidget);
       expect(find.textContaining('Ratna ·'), findsOneWidget);
       await tap(tester, 'Report Complaint to Cadre');
       expect(find.textContaining('A complaint was reported'), findsOneWidget);
       await tap(tester, 'Save draft');
       expect(find.textContaining('Draft saved'), findsOneWidget);
-      await tap(tester, 'Back to check');
+      await tapHint(tester, 'Back to check');
       await tap(tester, 'View seven-day history');
-      expect(find.text('No check recorded'), findsNWidgets(6));
+      expect(find.text('—'), findsNWidgets(18));
+      await tester.tap(find.text('—').first);
+      await tester.pumpAndSettle();
+      expect(find.text('No check recorded'), findsOneWidget);
       expect(gateway.attempts, 1);
     },
   );
@@ -205,9 +208,9 @@ void main() {
     for (final label in [
       'Daily Check',
       'Not yet',
-      'Not eating',
+      'Refused to eat',
       'Yes, as usual',
-      'Save Daily Check',
+      'Save Check',
     ]) {
       await tap(tester, label);
     }
@@ -274,11 +277,11 @@ void main() {
       await tap(tester, 'Not yet');
       await tester.pump(const Duration(minutes: 1));
       await tester.pumpAndSettle();
-      await tap(tester, 'Yes, ate well');
+      await tap(tester, 'Yes');
       await tap(tester, 'Yes, as usual');
-      await tap(tester, 'Save Daily Check');
+      await tap(tester, 'Save Check');
       expect(gateway.last!['medication_taken'], false);
-      expect(find.text('Daily Check Saved'), findsOneWidget);
+      expect(find.text('Check saved'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

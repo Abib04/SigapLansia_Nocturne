@@ -3,9 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../theme/app_theme.dart';
-import '../complaints/case_widgets.dart' show SimulatedWorkflowBadge;
-import '../emergency/help.dart';
+import '../theme/brand.dart';
+import '../theme/care_widgets.dart';
+import 'access_frame.dart';
 import 'dashboard.dart';
+import 'phone_access.dart';
 import 'session.dart';
 
 class AccessApp extends ConsumerStatefulWidget {
@@ -39,40 +41,114 @@ class _AccessAppState extends ConsumerState<AccessApp> {
               listenable: access,
               builder: (context, _) {
                 if (access.path != path) return const SizedBox.shrink();
+                if (access.session?.active == true &&
+                    const [
+                      '/cadre',
+                      '/caregiver',
+                      '/puskesmas',
+                    ].contains(path)) {
+                  return Dashboard(
+                    key: ValueKey(access.session!.uid),
+                    access: access,
+                  );
+                }
                 return AccessPage(
                   access: access,
                   child: switch (path) {
-                    '/start' => Column(
-                      children: [
-                        const Text('Connecting to SigapLansia…'),
-                        if (!access.busy)
-                          FilledButton(
-                            onPressed: access.restore,
-                            child: const Text('Retry'),
-                          ),
-                      ],
+                    '/start' => CareStage(
+                      child: Column(
+                        children: [
+                          if (!access.busy) ...[
+                            const CareArt('offline', height: 176),
+                            const SizedBox(height: 24),
+                            Text(
+                              'You’re offline',
+                              style: Theme.of(context).textTheme.headlineSmall,
+                            ),
+                            const Text(
+                              'Check your internet connection and try again.',
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 20),
+                            SizedBox(
+                              width: double.infinity,
+                              child: FilledButton.icon(
+                                onPressed: access.restore,
+                                icon: const Icon(Icons.refresh, size: 18),
+                                label: const Text('Try Again'),
+                              ),
+                            ),
+                          ] else ...[
+                            const SigapBrand.stacked(),
+                            const SizedBox(height: 16),
+                            const Text(
+                              'Your Daily Lifeline for Elder Care',
+                              textAlign: TextAlign.center,
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
-                    '/login' => LoginPanel(access: access),
-                    '/help' => Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          'Account help',
-                          style: Theme.of(context).textTheme.headlineMedium,
-                        ),
-                        const SizedBox(height: 12),
-                        const Text(
-                          'Only a Kader can register your number. Ask them to check your details before signing in again.',
-                        ),
-                        const SizedBox(height: 20),
-                        FilledButton(
-                          onPressed: access.signOut,
-                          child: const Text('Change phone number'),
-                        ),
-                      ],
+                    '/login' =>
+                      access.publicLogin
+                          ? PhoneAccess(access)
+                          : LoginPanel(access: access),
+                    '/help' => CareStage(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const CareArt('support', height: 240),
+                          const SizedBox(height: 24),
+                          Text(
+                            access.publicLogin
+                                ? 'Number not registered'
+                                : 'Account help',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.headlineSmall,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            access.publicLogin
+                                ? 'Contact your community health volunteer to get an account.'
+                                : 'Only a Kader can register your number. Ask them to check your details before signing in again.',
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 24),
+                          if (access.publicLogin) ...[
+                            FilledButton(
+                              onPressed: () => showDialog<void>(
+                                context: context,
+                                builder: (context) => AlertDialog(
+                                  title: const Text('Contact Volunteer'),
+                                  content: Text(
+                                    access.error ??
+                                        'Ask the Kader at your Posyandu to register your number or check your access.',
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(context),
+                                      child: const Text('Close'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              child: const Text('Contact Volunteer'),
+                            ),
+                            const SizedBox(height: 8),
+                            TextButton(
+                              onPressed: access.signOut,
+                              child: const Text('Back to Login'),
+                            ),
+                          ] else
+                            FilledButton(
+                              onPressed: access.signOut,
+                              child: const Text('Change phone number'),
+                            ),
+                        ],
+                      ),
                     ),
                     '/consent' => ConsentPanel(access: access),
-                    _ => Dashboard(access: access),
+                    _ => const SizedBox.shrink(),
                   },
                 );
               },
@@ -97,119 +173,10 @@ class _AccessAppState extends ConsumerState<AccessApp> {
   @override
   Widget build(BuildContext context) => MaterialApp.router(
     debugShowCheckedModeBanner: false,
-    title: access.gateway.isCloud
-        ? 'SigapLansia · Cloud'
-        : 'SigapLansia · Local',
+    title: access.gateway.isCloud ? 'SigapLansia' : 'SigapLansia · Local',
     theme: AppTheme.light,
     routerConfig: router,
   );
-}
-
-class AccessPage extends StatelessWidget {
-  const AccessPage({super.key, required this.access, required this.child});
-  final AccessController access;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final type = Theme.of(context).textTheme;
-    return Scaffold(
-      body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 600),
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.volunteer_activism_rounded,
-                        color: AppColors.primary,
-                        size: 32,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'SigapLansia',
-                          style: type.titleLarge?.copyWith(
-                            color: AppColors.secondary,
-                          ),
-                        ),
-                      ),
-                      if (access.session?.role != AccountRole.nurse)
-                        IconButton(
-                          tooltip: 'Emergency help and saved cards',
-                          color: AppColors.error,
-                          icon: const Icon(Icons.emergency_outlined),
-                          onPressed: () => showEmergency(context, access),
-                        ),
-                      if (access.session?.active == true)
-                        IconButton(
-                          tooltip: 'Refresh',
-                          onPressed: access.busy ? null : access.refresh,
-                          icon: const Icon(Icons.refresh),
-                        ),
-                      if (access.session != null)
-                        IconButton(
-                          tooltip: 'Sign out',
-                          onPressed: access.busy ? null : access.signOut,
-                          icon: const Icon(Icons.logout_rounded),
-                        ),
-                    ],
-                  ),
-                ),
-                if (access.busy) const LinearProgressIndicator(),
-                Expanded(
-                  child: AbsorbPointer(
-                    // Dashboard locks individual screens so help stays reachable.
-                    absorbing: access.busy && child is! Dashboard,
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (access.session?.role == AccountRole.nurse)
-                            const SimulatedWorkflowBadge(),
-                          if (access.error != null)
-                            Semantics(
-                              liveRegion: true,
-                              child: Padding(
-                                padding: const EdgeInsets.only(bottom: 12),
-                                child: Text(
-                                  access.error!,
-                                  style: const TextStyle(
-                                    color: AppColors.error,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          KeyedSubtree(
-                            key: ValueKey(access.path),
-                            child: child,
-                          ),
-                          const SizedBox(height: 24),
-                          Text(
-                            access.gateway.isCloud
-                                ? 'Cloud demo  •  Synthetic data only'
-                                : 'Local emulator  •  Synthetic data only',
-                            textAlign: TextAlign.center,
-                            style: type.labelMedium,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class LoginPanel extends StatefulWidget {
@@ -280,7 +247,8 @@ class _LoginPanelState extends State<LoginPanel> {
         ),
         const SizedBox(height: 8),
         Text(switch ((verify == null, testLogin, isCloud)) {
-          (true, true, _) => 'Use your Firebase test number, including +1.',
+          (true, true, _) =>
+            'Choose a demo number below or enter it starting with 08 or +62.',
           (true, false, _) =>
             'Sign in with the number registered by your Kader.',
           (false, true, _) =>
@@ -301,7 +269,7 @@ class _LoginPanelState extends State<LoginPanel> {
             decoration: InputDecoration(
               labelText: testLogin ? 'Test number' : 'Mobile number',
               hintText: testLogin
-                  ? '+1 650 555 01xx'
+                  ? '0810 0000 0101'
                   : isCloud
                   ? '08xx xxxx xxxx'
                   : '0811 1000 001',
@@ -326,6 +294,15 @@ class _LoginPanelState extends State<LoginPanel> {
                   for (final number in widget.access.pilotNumbers)
                     ListTile(
                       title: Text(number),
+                      subtitle: Text(switch (number.substring(
+                        number.length - 2,
+                      )) {
+                        '01' => 'Ratna · Family',
+                        '02' => 'Bima · Neighbor',
+                        '03' => 'Dewi · Kader',
+                        '04' => 'Budi · Simulated Puskesmas',
+                        _ => 'Demo',
+                      }),
                       trailing: const Icon(Icons.north_west_rounded),
                       onTap: () {
                         mobile.text = number;
@@ -416,61 +393,152 @@ class _ConsentPanelState extends State<ConsentPanel> {
   Widget build(BuildContext context) {
     final session = widget.access.session!;
     final type = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SizedBox(height: 16),
-        Text('Is this your profile?', style: type.headlineMedium),
-        const SizedBox(height: 16),
-        Card(
-          child: ListTile(
-            title: Text(session.name),
-            subtitle: Text('${session.role.label}\n${session.phone}'),
-            leading: const Icon(Icons.person_outline_rounded),
+    if (!confirmed) {
+      return CareStage(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Confirm your profile',
+              style: type.headlineSmall,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Make sure your details are correct.',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+            Center(child: CareAvatar(session.name, radius: 64)),
+            const SizedBox(height: 24),
+            Text(
+              session.name,
+              style: type.titleLarge,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              switch (session.role) {
+                AccountRole.family => 'Family Caregiver',
+                AccountRole.neighbor => 'Neighbor Caregiver',
+                _ => session.roleLabel,
+              },
+              style: type.bodyLarge?.copyWith(color: AppColors.primary),
+              textAlign: TextAlign.center,
+            ),
+            if (session.areaLabel.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                session.areaLabel,
+                style: type.bodyLarge?.copyWith(color: AppColors.secondary),
+                textAlign: TextAlign.center,
+              ),
+            ],
+            const SizedBox(height: 4),
+            Text(
+              session.phone.replaceAll(RegExp(r'\d(?=\d{4})'), '•'),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+            FilledButton(
+              onPressed: () => setState(() => confirmed = true),
+              child: const Text('Continue'),
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: widget.access.signOut,
+              child: const Text('Incorrect details?'),
+            ),
+          ],
+        ),
+      );
+    }
+    return CareStage(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const CareArt('privacy', height: 208),
+          const SizedBox(height: 16),
+          Text(
+            'Your privacy matters',
+            style: type.headlineSmall,
+            textAlign: TextAlign.center,
           ),
-        ),
-        CheckboxListTile(
-          contentPadding: EdgeInsets.zero,
-          controlAffinity: ListTileControlAffinity.leading,
-          value: confirmed,
-          onChanged: (value) => setState(() => confirmed = value == true),
-          title: const Text('These are my details.'),
-        ),
-        const Divider(),
-        Text('Your privacy', style: type.titleMedium),
-        const SizedBox(height: 8),
-        const Text(
-          'We use your name, phone number and assignments to coordinate support with your Posyandu. Your consent time is recorded. Only enter fictional details in this test.',
-        ),
-        CheckboxListTile(
-          contentPadding: EdgeInsets.zero,
-          controlAffinity: ListTileControlAffinity.leading,
-          value: consent,
-          onChanged: (value) => setState(() => consent = value == true),
-          title: const Text('I agree to this use of my data.'),
-        ),
-        const SizedBox(height: 16),
-        FilledButton(
-          onPressed: !confirmed || !consent
-              ? null
-              : () => widget.access.run(() async {
-                  await widget.access.gateway.call('activateMyAccount', {
-                    'confirmed': confirmed,
-                    'consent': consent,
-                  });
-                  await widget.access.load();
-                }),
-          child: const Text('Confirm and continue'),
-        ),
-        TextButton(
-          onPressed: widget.access.signOut,
-          child: const Text('Decline and sign out'),
-        ),
-        const Text(
-          'Incorrect details? Sign out and ask your Kader for help.',
-          textAlign: TextAlign.center,
-        ),
-      ],
+          const SizedBox(height: 4),
+          const Text(
+            'We use your data to support senior care.',
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 16),
+          TextButton(
+            onPressed: () async {
+              final decision = await showDialog<String>(
+                context: context,
+                builder: (dialog) => AlertDialog(
+                  title: const Text('Privacy Policy'),
+                  content: const SingleChildScrollView(
+                    child: Text(
+                      'We use your name, phone number and assignments to coordinate support with your Posyandu. Your consent time is recorded. You can review your profile or decline and sign out.',
+                    ),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(dialog, 'decline'),
+                      child: const Text('Decline and sign out'),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.pop(dialog, 'review'),
+                      child: const Text('Review profile'),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.pop(dialog),
+                      child: const Text('Close'),
+                    ),
+                  ],
+                ),
+              );
+              if (!mounted) return;
+              if (decision == 'review') {
+                setState(() {
+                  confirmed = false;
+                  consent = false;
+                });
+              }
+              if (decision == 'decline') {
+                await widget.access.signOut();
+              }
+            },
+            child: const Text('Read Privacy Policy'),
+          ),
+          const SizedBox(height: 16),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            visualDensity: VisualDensity.compact,
+            controlAffinity: ListTileControlAffinity.leading,
+            checkboxShape: const CircleBorder(),
+            value: consent,
+            onChanged: (value) => setState(() => consent = value == true),
+            title: Text(
+              'I agree to the use of my data.',
+              style: type.bodyLarge,
+            ),
+          ),
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: !confirmed || !consent
+                ? null
+                : () => widget.access.run(() async {
+                    await widget.access.gateway.call('activateMyAccount', {
+                      'confirmed': confirmed,
+                      'consent': consent,
+                    });
+                    await widget.access.load();
+                  }),
+            child: const Text('Agree & Continue'),
+          ),
+        ],
+      ),
     );
   }
 }

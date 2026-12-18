@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/demo_data.dart';
 import '../domain/care.dart';
+import '../theme/brand.dart';
 import '../state/providers.dart';
 import 'common.dart';
 
@@ -38,18 +39,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('SigapLansia')),
+    appBar: AppBar(backgroundColor: Colors.white, title: const SigapBrand()),
     body: PageBody(
       children: [
         const SizedBox(height: 20),
-        const Align(
-          alignment: Alignment.centerLeft,
-          child: CircleAvatar(
-            radius: 34,
-            child: Icon(Icons.volunteer_activism_outlined, size: 36),
-          ),
-        ),
-        const SizedBox(height: 24),
         Text(
           'Hadir setiap hari,\nuntuk mereka.',
           style: Theme.of(

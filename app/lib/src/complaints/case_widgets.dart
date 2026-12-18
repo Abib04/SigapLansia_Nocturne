@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../access/session.dart';
 import '../domain/care.dart';
 import '../theme/app_theme.dart';
+import '../theme/care_widgets.dart';
 
 class SimulatedWorkflowBadge extends StatelessWidget {
   const SimulatedWorkflowBadge({super.key});
@@ -23,10 +24,10 @@ class SimulatedWorkflowBadge extends StatelessWidget {
 }
 
 const categories = {
-  'not_eating': 'Not eating',
+  'not_eating': 'Loss of appetite',
   'cough_cold': 'Cough or cold',
   'dizziness': 'Dizziness',
-  'insomnia': 'Insomnia',
+  'insomnia': 'Trouble sleeping',
   'fever': 'Fever',
   'other': 'Other',
 };
@@ -67,7 +68,8 @@ class SectionCard extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 16),
     child: Card(
-      color: color,
+      color: color ?? AppColors.background,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -111,31 +113,31 @@ class SymptomFields extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(
-        'Complaint category',
-        style: Theme.of(context).textTheme.titleMedium,
+        'What is the concern? (Required)',
+        style: Theme.of(
+          context,
+        ).textTheme.labelLarge?.copyWith(color: AppColors.secondary),
       ),
-      const SizedBox(height: 8),
-      Wrap(
-        spacing: 8,
-        runSpacing: 4,
-        children: [
-          for (final entry in categories.entries)
-            ChoiceChip(
-              label: Text(entry.value),
-              selected: category == entry.key,
-              showCheckmark: false,
-              onSelected: enabled ? (_) => choose(entry.key) : null,
-            ),
-        ],
-      ),
-      const SizedBox(height: 12),
+      const SizedBox(height: 4),
+      CareActions(columns: 2, [
+        for (final (index, entry) in categories.entries.indexed)
+          CareAction(
+            entry.value,
+            'concern-$index',
+            outlined: true,
+            enabled ? () => choose(entry.key) : null,
+            active: category == entry.key,
+          ),
+      ]),
+      const SizedBox(height: 16),
       TextField(
         controller: onset,
         enabled: enabled,
         maxLength: 80,
         decoration: const InputDecoration(
           labelText: 'When did it start?',
-          hintText: 'Since this morning',
+          counterText: '',
+          hintText: 'e.g., This morning',
         ),
       ),
     ],
@@ -195,3 +197,79 @@ class Notice extends StatelessWidget {
 
 List<Data> events(Data row, String key) =>
     ((row[key] ?? []) as List).map((item) => Data.from(item as Map)).toList();
+
+class CaseRow extends StatelessWidget {
+  const CaseRow({
+    super.key,
+    required this.name,
+    required this.title,
+    required this.subtitle,
+    required this.status,
+    required this.label,
+    required this.open,
+    this.attention = false,
+  });
+  final String name, title, subtitle, status, label;
+  final bool attention;
+  final VoidCallback open;
+  @override
+  Widget build(BuildContext context) {
+    final type = Theme.of(context).textTheme;
+    final pill = CarePill(
+      status,
+      color: attention ? AppColors.warningLight : AppColors.secondaryContainer,
+      ink: attention ? AppColors.warning : AppColors.secondary,
+    );
+    return Column(
+      children: [
+        InkWell(
+          onTap: open,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final stack =
+                    box.maxWidth < 320 ||
+                    MediaQuery.textScalerOf(context).scale(14) > 16;
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    CareAvatar(name),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(title, style: type.titleMedium),
+                          Text(subtitle, style: type.bodyMedium),
+                          if (stack) pill,
+                        ],
+                      ),
+                    ),
+                    if (!stack)
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: box.maxWidth * .36,
+                        ),
+                        child: pill,
+                      ),
+                    Tooltip(
+                      message: label,
+                      child: const Icon(
+                        Icons.chevron_right,
+                        size: 18,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+        const Divider(height: 1),
+      ],
+    );
+  }
+}

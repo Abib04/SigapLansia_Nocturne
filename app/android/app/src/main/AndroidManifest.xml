@@ -2,9 +2,13 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application
-        android:label="SigapLansia Demo"
+        android:label="SigapLansia"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher">
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/sigap_notification" />
         <!-- Only request a messaging token after a signed-in user consents. -->
         <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false"/>
         <activity

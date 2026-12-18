@@ -76,7 +76,7 @@ class _EditCardState extends State<EditCard> {
           style: Theme.of(context).textTheme.titleLarge,
         ),
         const Text(
-          'Family-reported information. Use synthetic data only. Enter one item per line.',
+          'Family-reported information. Enter one item per line.',
         ),
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(

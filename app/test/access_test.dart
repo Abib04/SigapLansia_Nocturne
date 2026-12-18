@@ -6,6 +6,7 @@ import 'package:sigaplansia/src/access/access_app.dart';
 import 'package:sigaplansia/src/access/firebase_gateway.dart';
 import 'package:sigaplansia/src/access/session.dart';
 import 'package:sigaplansia/src/daily/outbox.dart';
+import 'package:sigaplansia/src/theme/brand.dart';
 import 'support/check_storage.dart';
 
 class FakeGateway implements AccessGateway {
@@ -35,11 +36,28 @@ class FakeGateway implements AccessGateway {
       expect(data, {'confirmed': true, 'consent': true});
       active = true;
     }
-    if (action == 'registerCaregiver') writes.add(data);
+    if (action == 'registerCadre') {
+      expect(signedIn, isTrue);
+      role = 'cadre';
+      active = true;
+      writes.add(data);
+    }
+    if ([
+      'registerClinic',
+      'inviteCadre',
+      'registerCaregiver',
+    ].contains(action)) {
+      writes.add(data);
+    }
     return {
       'profile': {
         'uid': 'demo1',
         'name': 'Ratna',
+        if (isCloud && role == 'cadre') ...{
+          'posyandu_name': 'Posyandu Taman',
+          'locality': 'Bandung',
+          'owner': true,
+        },
         'phone': '+628111000001',
         'role': role,
         'active': active,
@@ -67,6 +85,7 @@ Future<void> start(
   WidgetTester tester,
   FakeGateway gateway, {
   String testPhones = '',
+  bool waitForConnection = true,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(360, 740);
@@ -79,15 +98,27 @@ Future<void> start(
         cloudTestPhonesProvider.overrideWithValue(testPhones),
         checkStorageProvider.overrideWithValue(MemoryChecks()),
       ],
-      child: const AccessApp(),
+      child: const RepaintBoundary(
+        key: ValueKey('access-preview'),
+        child: AccessApp(),
+      ),
     ),
   );
+  if (waitForConnection) await tester.pumpAndSettle();
+}
+
+Future<void> tapHint(WidgetTester tester, String hint) async {
+  final icon = find.byTooltip(hint).last;
+  await tester.ensureVisible(icon);
+  await tester.pump();
+  await tester.tap(icon);
   await tester.pumpAndSettle();
 }
 
 Future<void> tap(WidgetTester tester, String label) async {
   final target = find.text(label).last;
   await tester.ensureVisible(target);
+  await tester.pump();
   await tester.tap(target);
   await tester.pumpAndSettle();
 }
@@ -127,16 +158,117 @@ void main() {
     (tester) async {
       final gateway = FakeGateway()..isCloud = true;
       await start(tester, gateway);
-      expect(find.textContaining('Cloud demo'), findsOneWidget);
-      expect(find.text('Test numbers'), findsNothing);
-      await tester.enterText(find.byType(TextField), '08111000001');
-      await tap(tester, 'Get verification code');
+      expect(find.byType(SigapBrand), findsNothing);
+      expect(find.textContaining('demo'), findsNothing);
       expect(
-        find.textContaining('six-digit verification code'),
+        find.text('Need an account? Contact your volunteer'),
         findsOneWidget,
       );
+      expect(find.text('Test numbers'), findsNothing);
+      await tester.enterText(find.byType(TextField), '08111000001');
+      expect(gateway.number, isNull);
+      await tap(tester, 'Send Code');
+      expect(gateway.number, isNull);
+      await tap(tester, 'I agree to phone verification by SMS.');
+      await tap(tester, 'Send SMS code');
+      expect(find.textContaining('6-digit code sent'), findsOneWidget);
       expect(find.textContaining('emulator'), findsNothing);
       expect(gateway.signedIn, isFalse);
+      await tester.enterText(find.byType(TextField), '234567');
+      await tap(tester, 'Verify');
+      expect(find.text('Confirm your profile'), findsOneWidget);
+      expect(gateway.writes, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'A Kader registers after phone verification and manages the Puskesmas from the dashboard',
+    (tester) async {
+      final gateway = FakeGateway()..isCloud = true;
+      await start(tester, gateway);
+      await tap(tester, 'Need an account? Contact your volunteer');
+      await tap(tester, 'Register as a Kader');
+      for (final field in {
+        'Full name': 'Ratna',
+        'Posyandu name': 'Posyandu Taman',
+        'Village and city': 'Bandung',
+        'Mobile number': '08111000001',
+      }.entries) {
+        await tester.enterText(find.byKey(ValueKey(field.key)), field.value);
+      }
+      await tap(tester, 'I agree to phone verification by SMS.');
+      await tap(tester, 'Send SMS code');
+      expect(gateway.number, '+628111000001');
+      expect(gateway.writes, isEmpty);
+      await tester.enterText(find.byType(TextField), '000000');
+      await tap(tester, 'Verify and register');
+      expect(gateway.writes, isEmpty);
+      await tester.enterText(find.byType(TextField), '234567');
+      await tap(tester, 'Verify and register');
+      expect(gateway.writes.single, {
+        'name': 'Ratna',
+        'posyandu_name': 'Posyandu Taman',
+        'locality': 'Bandung',
+        'consent': true,
+      });
+      expect(find.textContaining('demo'), findsNothing);
+      final header = find.byType(SigapBrand);
+      expect(header, findsOneWidget);
+      expect(tester.widget<SigapBrand>(header).stacked, isFalse);
+      expect(
+        find.image(const AssetImage('assets/care/mark.webp')),
+        findsOneWidget,
+      );
+      expect(find.text('Posyandu Taman · Bandung'), findsOneWidget);
+      await tap(tester, 'Caregivers');
+      expect(find.text('Invite another Kader'), findsOneWidget);
+      await tap(tester, 'Register Puskesmas');
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Puskesmas name'),
+        'Puskesmas A',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Staff name'),
+        'Dewi',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Mobile number'),
+        '08111000002',
+      );
+      await tap(tester, 'Save Puskesmas');
+      expect(gateway.writes.last, {
+        'phone': '+628111000002',
+        'name': 'Dewi',
+        'clinic_name': 'Puskesmas A',
+      });
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  test(
+    'The public app rejects pilot numbers and understands a real Puskesmas profile',
+    () {
+      final access = AccessController(FakeGateway()..isCloud = true);
+      addTearDown(access.dispose);
+      expect(
+        () => access.loginNumber('0810 0000 0101'),
+        throwsA(isA<AccessError>()),
+      );
+      final staff = AccessSession.fromData({
+        'profile': {
+          'name': 'A',
+          'phone': '+628111000003',
+          'uid': 'u1',
+          'role': 'puskesmas',
+          'posyandu_name': 'Posyandu Taman',
+          'locality': 'Bandung',
+          'clinic_name': 'Puskesmas A',
+          'active': true,
+        },
+      });
+      expect(staff.role.path, '/puskesmas');
+      expect(staff.roleLabel, 'Puskesmas A');
+      expect(staff.elders, isEmpty);
     },
   );
 
@@ -144,17 +276,17 @@ void main() {
     'Cloud test login only sends a configured fictional number to Auth',
     (tester) async {
       final gateway = FakeGateway()..isCloud = true;
-      await start(tester, gateway, testPhones: '+16505550101');
+      await start(tester, gateway, testPhones: '+6281000000101');
       expect(find.text('Test number'), findsOneWidget);
-      for (final input in ['+16505550102', '08111000001', '+16505550201']) {
+      for (final input in ['+16505550101', '08111000001', '081000000102']) {
         await tester.enterText(find.byType(TextField), input);
         await tap(tester, 'Get verification code');
         expect(gateway.number, isNull);
         expect(find.textContaining('configured for this demo'), findsOneWidget);
       }
-      await tester.enterText(find.byType(TextField), '+1 (650) 555-0101');
+      await tester.enterText(find.byType(TextField), '0810 0000-0101');
       await tap(tester, 'Get verification code');
-      expect(gateway.number, '+16505550101');
+      expect(gateway.number, '+6281000000101');
       expect(find.textContaining('test code set in Firebase'), findsOneWidget);
       expect(gateway.signedIn, isFalse);
       await tester.enterText(find.byType(TextField), '000000');
@@ -170,17 +302,32 @@ void main() {
       final cloud = AccessController(
         FakeGateway()..isCloud = true,
         cloudTestPhones:
-            '+16505550102, +16505550104,+16505550200,+628111000001',
+            '+6281000000102, +6281000000104,+6281000000102,+6281000000105,+628111000001,+16505550101',
       );
       final local = AccessController(
         FakeGateway(),
-        cloudTestPhones: '+16505550102',
+        cloudTestPhones: '+6281000000102',
       );
       final normal = AccessController(FakeGateway()..isCloud = true);
       addTearDown(cloud.dispose);
       addTearDown(local.dispose);
       addTearDown(normal.dispose);
-      expect(cloud.loginNumber('+16505550104'), '+16505550104');
+      expect(cloud.pilotNumbers, ['+6281000000102', '+6281000000104']);
+      for (final phone in [
+        '+62 810 0000 0104',
+        '6281000000104',
+        '0810-0000-0104',
+      ]) {
+        expect(cloud.loginNumber(phone), '+6281000000104');
+      }
+      expect(
+        () => cloud.loginNumber('+6281000000105'),
+        throwsA(isA<AccessError>()),
+      );
+      expect(
+        () => cloud.loginNumber('+16505550101'),
+        throwsA(isA<AccessError>()),
+      );
       expect(
         () => cloud.loginNumber('+16505550200'),
         throwsA(isA<AccessError>()),
@@ -235,15 +382,15 @@ void main() {
       await tester.enterText(find.byType(TextField), '234567');
       await tap(tester, 'Verify and continue');
       expect(find.text('Siti Aminah'), findsNothing);
-      await tap(tester, 'These are my details.');
+      await tap(tester, 'Continue');
       expect(
         tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
         isNull,
       );
-      await tap(tester, 'I agree to this use of my data.');
-      await tap(tester, 'Confirm and continue');
+      await tap(tester, 'I agree to the use of my data.');
+      await tap(tester, 'Agree & Continue');
       expect(find.text('Siti Aminah'), findsOneWidget);
-      expect(find.text('Add senior'), findsNothing);
+      expect(find.text('Add Senior'), findsNothing);
       await tester.tap(find.byTooltip('Sign out'));
       await tester.pumpAndSettle();
       expect(find.text('Siti Aminah'), findsNothing);
@@ -309,6 +456,7 @@ void main() {
     await tap(tester, 'Neighbor');
     await tester.enterText(find.byKey(const ValueKey('name')), 'Ayu');
     await tester.enterText(find.byKey(const ValueKey('phone')), '08111000012');
+    await tester.pumpAndSettle();
     await tap(tester, 'Register Caregiver');
     expect(gateway.writes.single, {
       'type': 'neighbor',

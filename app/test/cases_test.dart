@@ -2,7 +2,19 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sigaplansia/src/access/session.dart';
-import 'access_test.dart' show FakeGateway, start, tap;
+import 'access_test.dart' show tapHint, FakeGateway, start, tap;
+
+FakeGateway previewCases(String role, {bool report = false}) {
+  final gateway = _Cases(role)..isCloud = true;
+  if (report) {
+    gateway.create({
+      'category': 'dizziness',
+      'onset_label': 'Today',
+      'symptom_summary': 'The family requested a check-in.',
+    });
+  }
+  return gateway;
+}
 
 class _Cases extends FakeGateway {
   _Cases([String user = 'cadre']) {
@@ -159,7 +171,7 @@ void main() {
       await start(t, g);
       await tap(t, 'My reports (0)');
       await tap(t, 'Resolved');
-      await tap(t, 'View report');
+      await tapHint(t, 'View report');
       for (final status in [
         'Submitted',
         'Pending review',
@@ -180,21 +192,27 @@ void main() {
   ) async {
     final g = _Cases();
     await _claim(t, g);
+    await tap(t, 'Select Outcome');
     await tap(t, 'Condition safe · Mark resolved');
     expect(g.alert['status'], 'acknowledged');
-    expect(find.textContaining('Choose a method'), findsOneWidget);
+    expect(
+      find.text('Choose a method and enter at least 10 characters.'),
+      findsOneWidget,
+    );
     await tap(t, 'Phone call');
     await fill(t, 'Observation notes', 'No answer on the first call.');
+    await tap(t, 'Select Outcome');
     await tap(t, 'Unable to reach · Log attempt');
     expect(g.alert['status'], 'acknowledged');
     expect(find.text('No answer on the first call.'), findsOneWidget);
     await tap(t, 'Home visit');
     await fill(t, 'Observation notes', 'Met the family at the house.');
+    await tap(t, 'Select Outcome');
     await tap(t, 'Condition safe · Mark resolved');
     expect(g.alert['status'], 'resolved_safe');
     expect(g.report, isNull);
     expect(find.text('Condition safe'), findsOneWidget);
-    await tap(t, 'Back to alerts');
+    await tapHint(t, 'Back to alerts');
     expect(find.text('Resolved (1)'), findsOneWidget);
     expect(find.text('Condition safe'), findsOneWidget);
   });
@@ -236,6 +254,7 @@ void main() {
         await tap(t, label);
       }
       await fill(t, 'Observation notes', 'Family requested a follow-up visit.');
+      await tap(t, 'Select Outcome');
       await tap(t, 'Escalate to complaint queue');
       await tap(t, 'Other');
       await fill(t, 'When did it start?', 'This morning');
@@ -300,15 +319,13 @@ void main() {
         await t.pump(const Duration(milliseconds: 500));
       }
 
+      await tap(t, 'Select Outcome');
       await press('Unable to reach · Log attempt');
       expect(find.byType(LinearProgressIndicator), findsOneWidget);
       expect(
         t
-            .widget<OutlinedButton>(
-              find.widgetWithText(
-                OutlinedButton,
-                'Unable to reach · Log attempt',
-              ),
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Select Outcome'),
             )
             .onPressed,
         isNull,
@@ -392,25 +409,26 @@ void main() {
     (t) async {
       final g = _Cases('family');
       await start(t, g);
-      await tap(t, 'Report complaint');
-      await tap(t, 'Send report');
+      await tap(t, 'Report a Concern');
+      await tap(t, 'Submit Report');
       expect(g.reportIds, isEmpty);
-      await tap(t, 'Not eating');
+      await tap(t, 'Loss of appetite');
       await fill(t, 'When did it start?', 'Today');
-      await fill(t, 'Observation for the Kader', 'Family requests a visit.');
+      await fill(t, 'Additional notes (Optional)', 'Family requests a visit.');
       g.fail = true;
-      await tap(t, 'Send report');
-      await tap(t, 'Overview');
-      await tap(t, 'Report complaint');
+      await tap(t, 'Submit Report');
+      await tapHint(t, 'Overview');
+      await tap(t, 'Report a Concern');
       expect(find.text('Family requests a visit.'), findsOneWidget);
       g.fail = false;
-      await tap(t, 'Send report');
+      await tap(t, 'Submit Report');
       expect(g.reportIds.length, 2);
       expect(g.reportIds.toSet().length, 1);
-      expect(find.text('Report sent to the Kader inbox.'), findsOneWidget);
+      expect(find.text('Your report is waiting for review.'), findsOneWidget);
       expect(find.text('Save follow-up'), findsNothing);
-      await tap(t, 'All reports');
-      await tap(t, 'View report');
+      await tap(t, 'View Report');
+      await tapHint(t, 'All reports');
+      await tapHint(t, 'View report');
       g.step('follow_up', 'The Kader scheduled a visit.');
       await t.pump(const Duration(seconds: 20));
       await t.pumpAndSettle();

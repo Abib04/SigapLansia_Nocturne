@@ -62,9 +62,9 @@ void main() {
     for (final label in [
       'Daily Check',
       'Not yet',
-      'Not eating',
+      'Refused to eat',
       'Yes, as usual',
-      'Save Daily Check',
+      'Save Check',
     ]) {
       await tap(tester, label);
     }
@@ -98,7 +98,7 @@ void main() {
       for (final label in [
         'Daily Check',
         'Not yet',
-        'Not eating',
+        'Refused to eat',
         'Yes, as usual',
       ]) {
         await tap(tester, label);
@@ -107,7 +107,7 @@ void main() {
       await tester.pump(const Duration(minutes: 1));
       expect(gateway.fetches, 2);
       gateway.rejected = true;
-      await tap(tester, 'Save Daily Check');
+      await tap(tester, 'Save Check');
       expect(find.textContaining('Access changed'), findsOneWidget);
       // The response began before the assignment was withdrawn.
       gateway.read!.complete();
@@ -157,17 +157,17 @@ void main() {
       await tap(tester, 'Not yet');
       gateway.unavailable = true;
       await _refresh(tester);
-      expect(find.text('Save Daily Check'), findsOneWidget);
+      expect(find.text('2 of 3'), findsOneWidget);
       expect(find.textContaining('Could not connect'), findsOneWidget);
       gateway.unavailable = false;
       await _refresh(tester);
       expect(find.textContaining('Could not connect'), findsNothing);
-      await tap(tester, 'Yes, ate well');
+      await tap(tester, 'Yes');
       await tap(tester, 'Yes, as usual');
-      await tap(tester, 'Save Daily Check');
+      await tap(tester, 'Save Check');
       expect(gateway.last!['medication_taken'], false);
       expect(gateway.attempts, 1);
-      expect(find.text('Daily Check Saved'), findsOneWidget);
+      expect(find.text('Check saved'), findsOneWidget);
     },
   );
 
@@ -181,7 +181,8 @@ void main() {
       await tester.pump(const Duration(minutes: 1));
       await tester.pumpAndSettle();
       expect(find.textContaining('Siti Aminah'), findsNothing);
-      expect(find.text('Save Daily Check'), findsNothing);
+      expect(find.text('Save Check'), findsNothing);
+      expect(find.text('Not yet'), findsNothing);
       gateway.missing = true;
       await _refresh(tester);
       expect(find.text('Account help'), findsOneWidget);
@@ -200,7 +201,8 @@ void main() {
     await _refresh(tester);
     expect(find.text('Existing Daily Check'), findsOneWidget);
     expect(find.textContaining('Original author'), findsOneWidget);
-    expect(find.text('Save Daily Check'), findsNothing);
+    expect(find.text('Save Check'), findsNothing);
+    expect(find.text('Not yet'), findsNothing);
     expect(gateway.attempts, 0);
   });
 
@@ -208,11 +210,13 @@ void main() {
     'Kader search matches its filter after cancel and clears normally',
     (tester) async {
       await start(tester, _Gateway('cadre'));
+      await tap(tester, 'Records');
       await tester.enterText(find.byType(TextField), 'Zzz');
       await tester.pumpAndSettle();
       expect(find.text('No matching seniors.'), findsOneWidget);
-      await tap(tester, 'Add senior');
-      await tap(tester, 'Cancel');
+      await tap(tester, 'Add Senior');
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
       expect(
         tester.widget<EditableText>(find.byType(EditableText)).controller.text,
         'Zzz',
@@ -236,11 +240,13 @@ void main() {
         find.byKey(const ValueKey('phone')),
         '08111000012',
       );
+      await tester.pumpAndSettle();
       gateway
         ..write = Completer<void>()
         ..read = Completer<void>();
       final submit = find.text('Register Caregiver').last;
       await tester.ensureVisible(submit);
+      await tester.pump();
       await tester.tap(submit);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));

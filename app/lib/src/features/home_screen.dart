@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../domain/care.dart';
+import '../theme/brand.dart';
 import '../state/providers.dart';
 import 'common.dart';
 import 'daily_check_screen.dart';
@@ -20,7 +21,8 @@ class HomeScreen extends ConsumerWidget {
         account.role == CareRole.volunteer;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('SigapLansia'),
+        backgroundColor: Colors.white,
+        title: const SigapBrand(),
         actions: [
           IconButton(
             tooltip: 'Muat ulang',

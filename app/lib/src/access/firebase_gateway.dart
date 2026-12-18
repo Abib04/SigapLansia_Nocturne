@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'emulator_callable.dart';
 import 'device_push.dart';
 import 'session.dart';
+import 'sms_access.dart';
 
 class EmulatorGateway extends FirebaseGateway {
   EmulatorGateway() : super._emulator();
@@ -98,6 +99,11 @@ class FirebaseGateway
 
   @override
   Future<VerifyCode?> requestCode(String phone) async {
+    if (isCloud && useCustomSms) {
+      return SmsAccess(_api, (token) async {
+        await auth.signInWithCustomToken(token);
+      }).request(phone);
+    }
     try {
       if (kIsWeb) {
         final challenge = await auth.signInWithPhoneNumber(phone);
@@ -138,8 +144,11 @@ class FirebaseGateway
     } on FirebaseAuthException catch (failure) {
       if (isCloud) {
         throw AccessError(switch (failure.code) {
-          'operation-not-allowed' =>
-            'Phone sign-in is not enabled. Contact the team.',
+          'operation-not-allowed' ||
+          'billing-not-enabled' ||
+          'quota-exceeded' =>
+            'SMS verification is unavailable. Please contact the support team.',
+          'invalid-phone-number' => 'Check your mobile number and try again.',
           'too-many-requests' =>
             'Too many attempts. Wait before requesting another code.',
           _ =>
@@ -206,19 +215,25 @@ class FirebaseGateway
           currentUid: () => signedUid,
           permission: (prompt) async {
             final messaging = FirebaseMessaging.instance;
-            final settings = prompt
-                ? await messaging.requestPermission()
-                : await messaging.getNotificationSettings();
+            var settings = await messaging.getNotificationSettings();
+            if (prompt &&
+                settings.authorizationStatus !=
+                    AuthorizationStatus.authorized) {
+              settings = await messaging.requestPermission();
+            }
             return settings.authorizationStatus ==
                 AuthorizationStatus.authorized;
           },
           getToken: () => FirebaseMessaging.instance.getToken(),
           updates: () => FirebaseMessaging.instance.onTokenRefresh,
           sync: (token, enabled) async {
-            await call('updatePushDevice', {
+            final result = await call('updatePushDevice', {
               'enabled': enabled,
               'token': token,
             });
+            if (result['updated'] != true) {
+              throw StateError('Device registration not confirmed');
+            }
           },
           deleteToken: () => FirebaseMessaging.instance.deleteToken(),
         );

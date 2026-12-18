@@ -8,9 +8,16 @@ import 'package:sigaplansia/src/complaints/referrals.dart';
 import 'package:sigaplansia/src/daily/outbox.dart';
 import 'package:sigaplansia/src/emergency/card_cache.dart';
 import 'package:sigaplansia/src/emergency/help.dart';
-import 'access_test.dart' show FakeGateway, start, tap;
+import 'access_test.dart' show tapHint, FakeGateway, start, tap;
 import 'cases_test.dart' show fill;
 import 'support/check_storage.dart';
+
+FakeGateway previewReferrals(
+  String role, {
+  String status = 'referred_to_nurse',
+}) => _Stage(role)
+  ..isCloud = true
+  ..status = status;
 
 class _Stage extends FakeGateway implements SessionSource {
   _Stage(String type) {
@@ -50,6 +57,12 @@ class _Stage extends FakeGateway implements SessionSource {
     final senior = Data.from(result['elders'].first);
     return {
       ...result,
+      if (isCloud && role == 'neighbor')
+        'profile': {
+          ...result['profile'] as Data,
+          'posyandu_name': 'Posyandu Taman',
+          'locality': 'Bandung',
+        },
       'elders': [
         if (assigned && role != 'nurse_simulated')
           {
@@ -145,7 +158,7 @@ void main() {
       final g = _Stage('cadre')..status = 'follow_up';
       await start(t, g);
       await tap(t, 'Complaint inbox (1)');
-      await tap(t, 'View report');
+      await tapHint(t, 'View report');
       await tap(t, 'Refer to Puskesmas Nurse');
       expect(find.text('SIMULATED V1 WORKFLOW'), findsOneWidget);
       await tap(t, 'Send referral');
@@ -168,17 +181,19 @@ void main() {
     (t) async {
       final g = _Stage('nurse_simulated')..failReply = true;
       await start(t, g);
-      await tap(t, 'View referral');
+      await tapHint(t, 'View referral');
       expect(find.text('SIMULATED V1 WORKFLOW'), findsOneWidget);
       expect(find.textContaining('No check recorded'), findsNWidgets(7));
       expect(find.textContaining('Sample allergy'), findsOneWidget);
       expect(find.textContaining('Sample medication'), findsOneWidget);
       expect(find.text('Resolve report'), findsNothing);
+      await tap(t, 'Write Response');
       await tap(t, coordinationNotes['schedule']!);
       await tap(t, 'Send coordination note');
       expect(find.textContaining('Reply unconfirmed'), findsOneWidget);
-      await tap(t, 'Assigned referrals');
-      await tap(t, 'View referral');
+      await tapHint(t, 'Assigned referrals');
+      await tapHint(t, 'View referral');
+      await tap(t, 'Write Response');
       g.failReply = false;
       await tap(t, 'Send coordination note');
       expect(g.answers, 1);
@@ -229,6 +244,7 @@ void main() {
       final store = MemoryChecks();
       final g = _Stage('family');
       await _render(t, g, store);
+      await tap(t, 'Siti Aminah');
       await tap(t, 'Emergency card');
       await tap(t, 'Edit reported information');
       await fill(t, 'Allergies', 'Updated example');
@@ -258,6 +274,7 @@ void main() {
     await tap(t, 'Decline');
     await tap(t, 'Confirm');
     expect(find.text('New senior'), findsNothing);
+    await tap(t, 'Siti Aminah');
     await tap(t, 'Emergency card');
     expect(find.text('Edit reported information'), findsNothing);
     await tap(t, 'Review WhatsApp draft');

@@ -1,5 +1,27 @@
 # SigapLansia Flutter app
 
+## Phone sign-in and Kader registration
+
+Leave `SIGAP_TRACCAR_SMS`, `SIGAP_ZENZIVA_SMS` and `SIGAP_MESSAGECENTRAL_SMS` unset for the V1 proposal flow. Firebase Phone
+Authentication supports the team's fictional Indonesian numbers and
+preconfigured codes. No SMS is delivered in these tests. The [optional
+SMS client](lib/src/access/sms_access.dart) requires separate VPS setup.
+
+For the build 12 team trial, use the [Traccar
+instructions](../docs/VPS.md#traccar-cloud-and-firebase-custom-authentication) with
+`SIGAP_TRACCAR_SMS=true` as the only SMS flag. The team phone sends
+the six digits. Azure verifies them. Flutter exchanges the custom token with
+Firebase Auth. Keep provider credentials out of all app builds.
+
+Use [main_cloud.dart](lib/main_cloud.dart) with the [matching VPS API](../docs/VPS.md#phone-registration-build).
+Omit `SIGAP_TEST_PHONES` for the regular phone screen. Only Kader can register.
+Caregivers and Puskesmas contacts sign in after a Kader adds their number.
+[Download build 12](https://sigaplansia.my.id/SigapLansia-1.0.0-12-arm64.apk) for the SIM trial. Builds 8 and 10 require the previous provider. [Build 6](https://sigaplansia.my.id/SigapLansia-1.0.0-6-arm64.apk) remains available for Firebase Phone testing on the original client. These builds use a development certificate.
+
+To inspect the [Stitch layouts](../docs/design_system.md#7-screen-map-for-the-48-stitch-references), run `flutter test --dart-define=SIGAP_CAPTURE_UI=true test/stitch_ui_test.dart` from `app/`. The test writes nine synthetic 390 × 884 previews to `build/stitch-ui/` and checks signed-in dashboards at 320 logical pixels with text scaled to 130%. Keep captures out of Git.
+
+The two original PNGs live in [branding](../branding/). Run [build.ps1](../branding/build.ps1) on Windows when replacing artwork of the same dimensions and layout. It generates Android launcher, notification and startup resources, shared app logos and web icons. Rebuild the app and the landing page after regenerating the assets.
+
 For Stages 1–4, open the [local Firebase guide](../docs/FIREBASE_LOCAL.md).
 The [emulator entry point](lib/main_emulator.dart) uses real local Auth,
 Functions and Firestore emulators. It is separate from the account picker.

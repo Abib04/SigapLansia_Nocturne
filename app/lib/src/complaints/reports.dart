@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../access/session.dart';
 import '../daily/outbox.dart';
 import '../theme/app_theme.dart';
+import '../theme/care_widgets.dart';
 import 'case_widgets.dart';
+import '../emergency/help.dart';
 
 class ReportHub extends StatefulWidget {
   const ReportHub({
@@ -63,16 +65,42 @@ class _ReportHubState extends State<ReportHub> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          BackLink(
-            createFor != null && widget.checkDate != null
-                ? 'Back to check'
-                : widget.initialId != null
-                ? 'Back to alerts'
-                : selected == null
-                ? 'Overview'
-                : 'All reports',
-            back,
-          ),
+          if (!justSent && (createFor != null || selected != null || cadre))
+            CareBar(
+              createFor != null
+                  ? 'Report a Concern'
+                  : selected == null
+                  ? 'Concern Inbox'
+                  : cadre
+                  ? 'Concern Details'
+                  : 'Report Details',
+              back,
+              center: cadre,
+              trailing: createFor == null
+                  ? null
+                  : FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.error,
+                        minimumSize: const Size(48, 48),
+                        shape: const StadiumBorder(),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                      ),
+                      onPressed: () => showEmergency(
+                        context,
+                        widget.access,
+                        elderId: createFor,
+                      ),
+                      icon: const Icon(Icons.emergency, size: 16),
+                      label: const Text('119'),
+                    ),
+              backLabel: createFor != null && widget.checkDate != null
+                  ? 'Back to check'
+                  : widget.initialId != null
+                  ? 'Back to alerts'
+                  : selected == null
+                  ? 'Overview'
+                  : 'All reports',
+            ),
           if ((createFor != null || selected != null) && senior == null)
             const Notice(
               'Report unavailable. Refresh your assignments.',
@@ -95,62 +123,81 @@ class _ReportHubState extends State<ReportHub> {
               },
             )
           else if (report != null) ...[
-            if (justSent) const Notice('Report sent to the Kader inbox.'),
-            ComplaintDetail(
-              key: ValueKey(report['id']),
-              access: widget.access,
-              report: report,
-              senior: senior!,
-            ),
+            if (justSent) ...[
+              CareStage(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const CareArt('sent', height: 224),
+                    const SizedBox(height: 24),
+                    Text(
+                      'Report sent',
+                      style: type.headlineSmall,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Your report is waiting for review.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 24),
+                    FilledButton(
+                      onPressed: () => setState(() => justSent = false),
+                      child: const Text('View Report'),
+                    ),
+                    const SizedBox(height: 8),
+                    TextButton(
+                      onPressed: widget.close,
+                      child: const Text('Back to Home'),
+                    ),
+                  ],
+                ),
+              ),
+            ] else
+              ComplaintDetail(
+                key: ValueKey(report['id']),
+                access: widget.access,
+                report: report,
+                senior: senior!,
+              ),
           ] else ...[
-            Text(
-              cadre ? 'Complaint inbox' : 'My reports',
-              style: type.headlineMedium,
-            ),
-            const SizedBox(height: 8),
+            Text('Reports', style: type.headlineSmall),
+            const SizedBox(height: 4),
             Text(
               cadre
-                  ? 'Follow up on reports for your service area.'
-                  : 'Track reports for your linked seniors.',
+                  ? 'Review concerns reported by caregivers.'
+                  : 'Track the progress of your reports.',
             ),
             const SizedBox(height: 16),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final done in [false, true])
-                  ChoiceChip(
-                    label: Text(done ? 'Resolved' : 'Active'),
-                    selected: closed == done,
-                    showCheckmark: false,
-                    onSelected: (_) => setState(() => closed = done),
-                  ),
-              ],
+            CareTabs(
+              {false: 'Active', true: 'Resolved'},
+              closed,
+              (v) => setState(() => closed = v),
+              segmented: !cadre,
             ),
             const SizedBox(height: 12),
             if (rows.isEmpty)
-              const SectionCard([Text('No reports in this view.')]),
+              const SectionCard([
+                CareArt('empty', height: 128),
+                Text('No reports in this view.', textAlign: TextAlign.center),
+              ]),
             for (final item in rows)
               if (session.elder(item['elder_id']) case final senior?)
-                SectionCard([
-                  Text(
-                    stages[item['status']] ?? 'Report',
-                    style: type.labelLarge?.copyWith(color: AppColors.tertiary),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(senior['full_name'], style: type.titleLarge),
-                  Text(categories[item['category']] ?? 'Other'),
-                  Text(clockWib(item['updated_ms']), style: type.labelMedium),
-                  if (item['source_alert_id'] != null)
-                    const Text('From a missed-check alert'),
-                  const SizedBox(height: 12),
-                  OutlinedButton(
-                    onPressed: () {
-                      setState(() => selected = item['id']);
-                      scrollHome(context);
-                    },
-                    child: const Text('View report'),
-                  ),
-                ]),
+                CaseRow(
+                  name: senior['full_name'],
+                  title: cadre
+                      ? senior['full_name']
+                      : categories[item['category']] ?? 'Other',
+                  subtitle:
+                      "${cadre ? categories[item['category']] ?? 'Other' : senior['full_name']} · ${clockWib(item['updated_ms'])}${item['source_alert_id'] != null ? '\nFrom a missed-check alert' : ''}",
+                  status: stages[item['status']] ?? 'Report',
+                  attention: item['status'] == 'pending_review',
+                  label: 'View report',
+                  open: () {
+                    setState(() => selected = item['id']);
+                    scrollHome(context);
+                  },
+                ),
           ],
         ],
       ),
@@ -293,11 +340,22 @@ class _ComplaintFormState extends State<ComplaintForm> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Report a complaint', style: type.headlineMedium),
+          const Text('Select a concern and tell us what happened.'),
           const SizedBox(height: 8),
-          Text(widget.senior['full_name'], style: type.titleLarge),
-          const Text(
-            'For non-urgent observations. This report goes to your Kader.',
+          CarePanel(
+            padding: 8,
+            child: Row(
+              children: [
+                CareAvatar(widget.senior['full_name'], radius: 20),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    "${widget.senior['full_name']} (${widget.senior['age']} years)",
+                    style: type.titleLarge,
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 16),
           SymptomFields(
@@ -305,7 +363,9 @@ class _ComplaintFormState extends State<ComplaintForm> {
             choose: (v) => setState(() => category = v),
             onset: onset,
           ),
-          FactualNote(notes, 'Observation for the Kader', optional: true),
+          const SizedBox(height: 16),
+          FactualNote(notes, 'Additional notes (Optional)', optional: true),
+          const SizedBox(height: 16),
           Notice(
             status,
             failure: status != null && !status!.startsWith('Draft saved'),
@@ -313,7 +373,7 @@ class _ComplaintFormState extends State<ComplaintForm> {
           if (saving) const LinearProgressIndicator(),
           FilledButton(
             onPressed: () => save(true),
-            child: const Text('Send report'),
+            child: const Text('Submit Report'),
           ),
           TextButton(
             onPressed: () => save(false),
@@ -341,7 +401,7 @@ class ComplaintDetail extends StatefulWidget {
 class _ComplaintDetailState extends State<ComplaintDetail> {
   final notes = TextEditingController();
   final reason = TextEditingController();
-  bool referring = false;
+  bool referring = false, updates = false;
   bool visited = false;
   String? error;
   @override
@@ -352,7 +412,7 @@ class _ComplaintDetailState extends State<ComplaintDetail> {
     if (oldWidget.report['status'] != widget.report['status']) {
       notes.clear();
       reason.clear();
-      referring = false;
+      referring = updates = false;
       visited = false;
       error = null;
     }
@@ -415,15 +475,28 @@ class _ComplaintDetailState extends State<ComplaintDetail> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Report details', style: type.headlineMedium),
-        const SizedBox(height: 16),
+        if (referring) ...[
+          Text('Create Referral', style: type.headlineSmall),
+          const SizedBox(height: 8),
+          const Text('Choose a recipient and explain why support is needed.'),
+          const SizedBox(height: 16),
+        ],
         SectionCard([
+          Row(
+            children: [
+              CareAvatar(widget.senior['full_name']),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(widget.senior['full_name'], style: type.titleLarge),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
           Text(
             stages[item['status']] ?? 'Report',
             style: type.labelLarge?.copyWith(color: AppColors.tertiary),
           ),
           const SizedBox(height: 8),
-          Text(widget.senior['full_name'], style: type.titleLarge),
           Text(
             categories[item['category']] ?? 'Other',
             style: type.titleMedium,
@@ -433,32 +506,82 @@ class _ComplaintDetailState extends State<ComplaintDetail> {
           if (item['source_alert_id'] != null)
             const Text('From a missed-check alert'),
         ]),
-        Text('Report timeline', style: type.titleLarge),
-        const SizedBox(height: 12),
-        for (final step in events(item, 'timeline'))
-          SectionCard([
-            Text(stages[step['status']] ?? 'Update', style: type.titleMedium),
-            Text(
-              '${step['actor_name']} · ${clockWib(step['at_ms'])}',
-              style: type.labelMedium,
+        if (!referring) ...[
+          if (widget.access.session!.role != AccountRole.cadre &&
+              events(item, 'timeline').length > 1)
+            FilledButton(
+              onPressed: () {
+                setState(() => updates = !updates);
+                scrollHome(context);
+              },
+              child: Text(updates ? 'Report Details' : 'View Report Update'),
             ),
-            if (step['status'] == 'referred_to_nurse' &&
-                item['status'] == 'referred_to_nurse') ...[
-              const SimulatedWorkflowBadge(),
-              const Text('Puskesmas Mantrijeron'),
-            ],
-            if (step['status'] == 'puskesmas_reply') ...[
-              const SimulatedWorkflowBadge(),
-              const Text('Coordination Triage Note (Not a Medical Diagnosis)'),
-            ],
-            if (step['status'] == 'follow_up' &&
-                item['home_visit_logged'] == true)
-              const Text('Home visit logged'),
-            if ((step['note'] ?? '').isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(step['note']),
-            ],
-          ]),
+          const SizedBox(height: 12),
+          Text(
+            updates
+                ? 'Report Update'
+                : item['status'] == 'referred_to_nurse'
+                ? 'Referral Status'
+                : 'Report Progress',
+            style: type.titleLarge,
+          ),
+          const SizedBox(height: 12),
+          for (final step
+              in (updates
+                  ? events(item, 'timeline').reversed
+                  : events(item, 'timeline')))
+            SectionCard(
+              [
+                Row(
+                  children: [
+                    Icon(
+                      step['status'] == 'resolved'
+                          ? Icons.check_circle_outline
+                          : Icons.radio_button_checked,
+                      color: step['status'] == 'resolved'
+                          ? AppColors.successAccent
+                          : AppColors.primary,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        stages[step['status']] ?? 'Update',
+                        style: type.titleMedium,
+                      ),
+                    ),
+                  ],
+                ),
+                Text(
+                  '${step['actor_name']} · ${clockWib(step['at_ms'])}',
+                  style: type.labelMedium,
+                ),
+                if (step['status'] == 'referred_to_nurse' &&
+                    item['status'] == 'referred_to_nurse') ...[
+                  if (!widget.access.session!.live)
+                    const SimulatedWorkflowBadge(),
+                  Text(widget.access.session!.clinicLabel),
+                ],
+                if (step['status'] == 'puskesmas_reply') ...[
+                  if (!widget.access.session!.live)
+                    const SimulatedWorkflowBadge(),
+                  const Text(
+                    'Coordination Triage Note (Not a Medical Diagnosis)',
+                  ),
+                ],
+                if (step['status'] == 'follow_up' &&
+                    item['home_visit_logged'] == true)
+                  const Text('Home visit logged'),
+                if ((step['note'] ?? '').isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(step['note']),
+                ],
+              ],
+              color: step['status'] == 'puskesmas_reply'
+                  ? AppColors.secondaryContainer
+                  : AppColors.background,
+            ),
+        ],
         if (widget.access.session!.role == AccountRole.cadre &&
             (review || canClose)) ...[
           if (item['status'] == 'follow_up') ...[
@@ -475,8 +598,8 @@ class _ComplaintDetailState extends State<ComplaintDetail> {
             const SizedBox(height: 12),
           ],
           if (referring) ...[
-            Text('Puskesmas Mantrijeron', style: type.titleLarge),
-            const SimulatedWorkflowBadge(),
+            Text(widget.access.session!.clinicLabel, style: type.titleLarge),
+            if (!widget.access.session!.live) const SimulatedWorkflowBadge(),
             const Text('Coordination Triage Note (Not a Medical Diagnosis)'),
             const Text(
               'Share the observations, seven dated checks, reported allergies and medications with the assigned nurse.',
@@ -486,7 +609,7 @@ class _ComplaintDetailState extends State<ComplaintDetail> {
             FilledButton(onPressed: refer, child: const Text('Send referral')),
           ] else ...[
             Text(
-              review ? 'Record follow-up' : 'Close report',
+              review ? 'Record follow-up' : 'Resolve Report',
               style: type.titleLarge,
             ),
             if (review)

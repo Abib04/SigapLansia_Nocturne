@@ -41,6 +41,10 @@ class AccessSession {
   AccessSession.fromData(Data data) {
     serverRevision = data['revision'] as String?;
     final profile = data['profile'] as Map;
+    posyanduName = profile['posyandu_name'] as String?;
+    locality = profile['locality'] as String?;
+    clinicName = profile['clinic_name'] as String?;
+    owner = profile['owner'] == true;
     uid = profile['uid'] as String;
     name = profile['name'] as String;
     phone = profile['phone'] as String;
@@ -50,7 +54,7 @@ class AccessSession {
       'family' => AccountRole.family,
       'neighbor' => AccountRole.neighbor,
       'cadre' => AccountRole.cadre,
-      'nurse_simulated' => AccountRole.nurse,
+      'nurse_simulated' || 'puskesmas' => AccountRole.nurse,
       _ => throw const AccessError(
         'Unknown account. Contact your Kader.',
         blocked: true,
@@ -79,11 +83,14 @@ class AccessSession {
         ),
       );
       if (role == AccountRole.cadre) {
-        allowReset = data['allow_reset'] == true;
+        managed.addAll(
+          ((data['managed'] ?? []) as List).map((r) => Data.from(r as Map)),
+        );
+        allowReset = !live && data['allow_reset'] == true;
         neighbors.addAll(
           ((data['neighbors'] ?? []) as List).map((r) => Data.from(r as Map)),
         );
-        allowDemo = data['allow_demo'] == true;
+        allowDemo = !live && data['allow_demo'] == true;
         alerts.addAll(
           ((data['alerts'] ?? []) as List).map((row) => Data.from(row as Map)),
         );
@@ -94,6 +101,16 @@ class AccessSession {
     }
   }
   late final String uid, name, phone;
+  late final String? posyanduName, locality, clinicName;
+  late final bool owner;
+  final List<Data> managed = [];
+  bool get live => posyanduName != null;
+  String get areaLabel => live
+      ? [posyanduName, locality].whereType<String>().join(' · ')
+      : 'Posyandu Melati  •  Gedongkiwo';
+  String get roleLabel => role == AccountRole.nurse ? clinicLabel : role.label;
+  String get clinicLabel =>
+      live ? clinicName ?? 'Puskesmas' : AccountRole.nurse.label;
   late final String? serverRevision;
   bool reminder = false, allowDemo = false;
   bool allowReset = false;
@@ -161,11 +178,14 @@ class AccessController extends ChangeNotifier {
     : _testPhones = gateway.isCloud ? cloudTestPhones : '';
 
   final String _testPhones;
+  bool get publicLogin => gateway.isCloud && !testLogin;
+  bool _reserved(String phone) =>
+      RegExp(r'^\+628100000010[1-4]$').hasMatch(phone);
   bool get testLogin => _testPhones.isNotEmpty;
   List<String> get pilotNumbers => _testPhones
       .split(',')
       .map((value) => value.trim())
-      .where((value) => RegExp(r'^\+165055501\d{2}$').hasMatch(value))
+      .where((value) => RegExp(r'^\+628100000010[1-4]$').hasMatch(value))
       .toSet()
       .toList();
 
@@ -174,16 +194,22 @@ class AccessController extends ChangeNotifier {
       : null;
 
   String loginNumber(String input) {
-    if (!testLogin) return normalizeMobile(input);
-    // Restrict this build to explicitly configured, fictional NANPA numbers.
-    // Authorization and verification remain server-side.
-    final number = input.replaceAll(RegExp(r'[\s()\-]'), '');
-    if (!pilotNumbers.contains(number)) {
-      throw const AccessError(
-        'Enter the test number configured for this demo.',
-      );
+    if (!testLogin) {
+      final number = normalizeMobile(input);
+      if (publicLogin && _reserved(number)) {
+        throw const AccessError(
+          'Please use your own Indonesian mobile number.',
+        );
+      }
+      return number;
     }
-    return number;
+    // Local formatting never widens the configured Firebase test list.
+    final number = input.replaceAll(RegExp(r'[\s()\-]'), '');
+    if (RegExp(r'^(?:08|\+628|628)\d+$').hasMatch(number)) {
+      final canonical = number.replaceFirst(RegExp(r'^(?:0|\+?62)'), '+62');
+      if (pilotNumbers.contains(canonical)) return canonical;
+    }
+    throw const AccessError('Enter the test number configured for this demo.');
   }
 
   final CardCache? cache;
@@ -364,6 +390,14 @@ class AccessController extends ChangeNotifier {
     }
     final revision = session?._dailyRevision;
     final next = AccessSession.fromData(await gateway.call('getSession'));
+    // A phone may still have a signed-in pilot session after an APK upgrade.
+    if (publicLogin && _reserved(next.phone)) {
+      forgetCards();
+      session = null;
+      await gateway.signOut();
+      path = '/login';
+      return;
+    }
     _applySession(next, revision);
   }
 
