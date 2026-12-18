@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fffdf6">
+  <title>SigapLansia — Selalu Dekat, Selalu Sigap</title>
+  <meta name="description" content="Pantau kabar lansia tiap hari bersama keluarga, tetangga, dan kader Posyandu. Coba simulasi cek harian SigapLansia tanpa login.">
+  <link rel="canonical" href="https://sigaplansia.my.id/">
+  <link rel="icon" href="./assets/sigap-favicon.png" sizes="64x64" type="image/png">
+  <link rel="apple-touch-icon" href="./assets/sigap-touch.png">
+  <meta property="og:title" content="SigapLansia — Selalu Dekat, Selalu Sigap">
+  <meta property="og:description" content="Coba cek harian untuk lansia dalam tiga pertanyaan.">
+  <meta property="og:image" content="https://sigaplansia.my.id/assets/sigap-share.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:url" content="https://sigaplansia.my.id/">
+  <link rel="preload" href="./assets/Poppins-Bold.ttf" as="font" crossorigin type="font/ttf">
+  <link rel="preload" href="./assets/instrument-italic.woff2" as="font" crossorigin type="font/woff2">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./main.js"></script>
+</head>
+<body data-time="morning">
+<a class="skip" href="#beranda" data-en="Skip to content">Lewati navigasi</a>
+<header>
+ <div class="wrap top">
+  <a href="#beranda" class="brand" aria-label="SigapLansia"><img width="840" height="184" src="./assets/sigap-header.png" alt="SigapLansia"></a>
+  <nav id="navigation" aria-label="Navigasi">
+    <a href="#beranda" aria-current="location" data-en="Home">Beranda</a>
+    <a href="#fitur" data-en="Features">Fitur</a>
+    <a href="#cara-kerja" data-en="How it works">Cara Kerja</a>
+    <a href="#faq">FAQ</a>
+  </nav>
+  <div class="actions">
+    <div class="language">
+      <button id="lang" type="button" aria-controls="languages" aria-expanded="false" aria-label="Pilih bahasa"><i data-lucide="globe"></i><span>ID</span><i data-lucide="chevron-down"></i></button>
+      <div id="languages" hidden><button lang="id" data-lang="id">Indonesia</button><button lang="en" data-lang="en">English</button></div>
+    </div>
+    <button class="button top-cta" data-open="download"><i data-lucide="download"></i><span data-en="Get APK">Unduh APK</span></button>
+    <button class="menu" aria-controls="navigation" aria-label="Menu" aria-expanded="false"><i data-lucide="menu"></i><i data-lucide="x"></i></button>
+  </div>
+ </div>
+</header>
+<main>
+<section class="hero" id="beranda">
+ <div class="wrap landscape">
+  <div class="intro">
+    <div class="eyebrow"><i data-lucide="heart-pulse"></i><span data-en="Community elder care">Pendampingan lansia</span></div>
+    <h1><span data-en="Stay Close,">Selalu dekat,</span> <em data-en="stay ready.">selalu sigap.</em></h1>
+    <p data-en="Check in on older adults every day with help from family, neighbors and Posyandu volunteers.">Pantau kabar lansia setiap hari bersama keluarga, tetangga, dan kader Posyandu.</p>
+    <div class="hero-actions">
+      <button class="button primary-demo" data-open="demo"><i data-lucide="play"></i><span data-en="Try the Demo">Coba Demo</span></button>
+      <a class="button outline" href="#cara-kerja"><span data-en="How It Works">Cara Kerja</span><i data-lucide="arrow-down"></i></a>
+    </div>
+  </div>
+  <div class="scenery">
+   <!-- family scene -->
+   <div class="float wing first-wing" data-model="butterfly" aria-hidden="true"></div>
+   <div class="update" aria-live="polite" aria-atomic="true">
+    <button class="notice" data-open="check">
+     <span class="update-symbol"><i data-lucide="bell-ring"></i></span>
+     <span class="update-copy"><small></small><strong></strong></span>
+     <i data-lucide="chevron-right"></i>
+    </button>
+   </div>
+  </div>
+ </div>
+ <div class="wrap scenery-controls">
+    <a class="explore" href="#fitur"><span class="mouse"></span><span data-en="Scroll to explore">Gulir untuk menjelajah</span></a>
+    <div id="periods" role="group" aria-label="Waktu dalam simulasi">
+      <button data-time="morning" aria-pressed="true"><i data-lucide="sun"></i><span data-en="Morning">Pagi</span></button>
+      <button data-time="evening" aria-pressed="false"><i data-lucide="sunset"></i><span data-en="Afternoon">Sore</span></button>
+      <button data-time="night" aria-pressed="false"><i data-lucide="moon"></i><span data-en="Night">Malam</span></button>
+    </div>
+ </div>
+</section>
+<section class="wrap section features" id="fitur">
+  <div class="overline" data-en="KEY FEATURES">FITUR UTAMA</div>
+  <h2><span data-en="Small steps, ">Langkah kecil, </span><em data-en="lasting care.">perhatian besar.</em></h2>
+  <div class="grid" id="cards"></div>
+</section>
+<section class="how section" id="cara-kerja">
+ <div class="wrap split">
+  <div class="how-copy">
+    <div class="overline left" data-en="HOW IT WORKS">CARA KERJA</div>
+    <h2><span data-en="Three roles, ">Tiga peran, </span><br><em data-en="one care team.">satu kepedulian.</em></h2>
+    <div class="steps" id="steps"></div>
+  </div>
+  <div class="stage">
+   <div class="orbit" aria-hidden="true"></div>
+   <div class="float stage-plus" data-model="plus" aria-hidden="true"></div>
+   <div class="float stage-heart" data-model="heart" aria-hidden="true"></div>
+   <div class="spin" id="spin">
+     <div class="phone" id="phone">
+       <div class="back"><img alt="SigapLansia" src="./assets/sigap-wordmark.png" width="146" height="146"><div class="camera"></div></div>
+       <div class="screen"><div class="status"><span>08.30</span><span><i data-lucide="signal"></i><i data-lucide="wifi"></i><i data-lucide="battery-full"></i></span></div><div id="screen"></div></div>
+     </div>
+   </div>
+   <div class="rotation"><button id="turn-left" aria-label="Putar ke kiri"><i data-lucide="rotate-ccw"></i></button><span data-en="Drag to rotate">Geser untuk memutar</span><button id="turn-right" aria-label="Putar ke kanan"><i data-lucide="rotate-cw"></i></button></div>
+  </div>
+ </div>
+</section>
+<section class="wrap section faq" id="faq">
+  <div class="overline" data-en="FAQ">FAQ</div>
+  <h2><span data-en="Common ">Pertanyaan </span><em data-en="questions">umum</em></h2>
+  <div id="questions"></div>
+</section>
+<section class="wrap join">
+ <div class="cta">
+   <div class="float cta-chat" data-model="chat" aria-hidden="true"></div>
+   <div class="float cta-heart" data-model="heart" aria-hidden="true"></div>
+   <div class="float cta-star" data-model="plus" aria-hidden="true"></div>
+   <h2><span data-en="Start with ">Mulai dari </span><em data-en="a check-in.">menanyakan kabar.</em></h2>
+   <p data-en="Try the web demo or download the Android app with Kader registration.">Coba demo web atau unduh aplikasi Android dengan fitur pendaftaran Kader.</p>
+   <button class="button white" data-open="download"><i data-lucide="download"></i><span data-en="Download APK">Unduh APK</span></button>
+ </div>
+</section>
+</main>
+<footer class="wrap">
+ <a class="brand" href="#beranda" aria-label="SigapLansia"><img width="840" height="184" src="./assets/sigap-header.png" alt="SigapLansia"></a>
+ <span>© 2026 Team Nocturne</span>
+ <button data-open="privacy" data-en="Privacy">Privasi</button>
+ <a href="#beranda" aria-label="Kembali ke atas"><i data-lucide="arrow-up"></i></a>
+</footer>
+<dialog aria-labelledby="modal-heading" id="modal"><div class="modal-inner"><button class="close" aria-label="Tutup"><i data-lucide="x"></i></button><div id="panel"></div></div></dialog>
+</body>
+</html>

@@ -1,0 +1,135 @@
+<svg class="family-scene" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 540" role="img" aria-labelledby="family-title" stroke-linecap="round" stroke-linejoin="round">
+ <title id="family-title" data-en="A grandmother and her daughter smile as they check in together on a phone.">Ibu dan anak tersenyum saat mengisi cek harian bersama di ponsel.</title>
+ <defs>
+  <clipPath id="horizon"><path d="M75 308C68 176 191 30 343 27C479 24 610 140 609 283C608 428 495 498 335 500C173 501 82 435 75 308Z"/></clipPath>
+  <clipPath id="front"><path d="M10 0H670V395Q575 513 340 516Q106 519 10 389Z"/></clipPath>
+  <pattern id="kawung" width="42" height="42" patternUnits="userSpaceOnUse" patternTransform="rotate(12)">
+    <path fill="#fff0c2" d="M21 18Q9 6 21 0Q33 6 21 18M24 21Q36 9 42 21Q36 33 24 21M21 24Q33 36 21 42Q9 36 21 24M18 21Q6 33 0 21Q6 9 18 21"/>
+    <path fill="#be5619" d="M21 6l1.3 4-1.3 3-1.3-3ZM36 21l-4 1.3-3-1.3 3-1.3ZM21 36l-1.3-4 1.3-3 1.3 3ZM6 21l4-1.3 3 1.3-3 1.3Z"/>
+    <circle cx="21" cy="21" r="2.4" fill="#9d421e"/>
+  </pattern>
+  <path id="spark" d="M0-11Q1-1 8 0Q1 1 0 11Q-1 1-8 0Q-1-1 0-11Z"/>
+  <g id="sprig">
+    <path d="M0 0Q-10-71-68-142M-5-30Q0-83 6-89M-18-61L-66-87M-39-102L-26-143" fill="none" stroke="currentColor" stroke-width="3.5"/>
+    <path fill="currentColor" d="M-51-120Q-47-151-104-170Q-87-118-51-120M-30-132Q4-157-16-191Q-41-173-30-132M-43-106Q-67-148-123-125Q-84-96-43-106M-60-84Q-84-105-120-90Q-93-61-60-84M4-72Q50-91 36-130Q1-115 4-72M-8-33Q-34-72-69-53Q-44-24-8-33"/>
+    <path d="M-85-153L-55-125M-23-150L-18-172M-104-123L-64-114M-105-87L-80-84M12-86L28-113M-50-51L-22-42" fill="none" stroke="#fffad8" stroke-width="2" opacity=".65"/>
+  </g>
+ </defs>
+ <g clip-path="url(#horizon)">
+  <path fill="var(--air)" d="M0 0H680V510H0Z"/>
+  <g class="daylight">
+   <circle cx="225" cy="124" r="42" fill="var(--sun)"/>
+   <path d="M189 87l-5-5M209 73l-2-8M230 71l1-8M173 109l-9-3" fill="none" stroke="var(--sun)" stroke-width="4"/>
+  </g>
+  <g class="clouds" fill="#fffdf5">
+   <path d="M62 152C81 132 106 139 124 138C122 112 153 108 166 124C183 110 213 117 215 140Q261 140 262 152Z"/>
+   <path d="M478 159Q494 143 517 150C519 125 543 119 559 134C572 111 616 125 614 150L661 160Z"/>
+   <path d="M111 169H192M481 171H532M561 179H635" fill="none" stroke="#fffdf5" stroke-width="4"/>
+  </g>
+  <g class="moonlight" fill="#fff1bd">
+   <path d="M250 141A41 41 0 1 1 210 81A43 43 0 0 0 250 141"/>
+   <use href="#spark" x="265" y="78"/><use href="#spark" x="137" y="180"/><use href="#spark" x="502" y="114"/><use href="#spark" x="564" y="170"/>
+   <circle cx="173" cy="157" r="2.7"/><circle cx="249" cy="112" r="3"/><circle cx="294" cy="59" r="3"/><circle cx="532" cy="158" r="3"/><circle cx="478" cy="91" r="3"/>
+  </g>
+  <g fill="none" stroke="var(--birds)" stroke-width="3">
+   <path d="M475 80Q487 78 493 91Q497 78 509 77M522 112Q531 110 535 119Q538 108 547 107"/>
+  </g>
+  <path fill="var(--ridge)" d="M45 206Q115 189 203 255L390 280Q499 250 547 205Q582 166 624 203V454H45Z"/>
+  <path fill="var(--hill)" d="M49 253Q102 212 180 272L471 306Q523 228 622 221L650 467H48Z"/>
+  <path fill="var(--field)" d="M52 286Q178 324 234 298L534 293Q567 267 655 264V495H55Z"/>
+  <g stroke="#204357" stroke-width="2.5">
+   <path d="M92 304v-37h75v51Z" fill="#fff1bc"/>
+   <path d="M75 270Q107 257 116 237L160 238Q172 259 187 270Z" fill="#eb7748"/>
+   <path d="M106 270L138 242L169 270" fill="#ffd69c"/>
+   <path d="M124 302v-20h18v22" fill="var(--window)"/>
+   <path d="M545 300v-37h57v41Z" fill="#ffdda4"/>
+   <path d="M532 264Q550 254 555 239L590 237Q602 255 613 262Z" fill="#d9573a"/>
+   <path d="M559 295v-20h15v20Z" fill="var(--window)"/>
+  </g>
+  <path fill="#2b917b" d="M29 325Q94 279 155 312L507 327Q558 291 640 297V500H20Z"/>
+ </g>
+ <g clip-path="url(#front)" stroke="#142f49" stroke-width="3.6">
+  <use href="#sprig" transform="translate(162 408) rotate(-6) scale(.9)" color="#12816c" stroke="none"/>
+  <use href="#sprig" transform="translate(524 445) scale(-1 1) rotate(-9)" color="#228a74" stroke="none"/>
+  <!-- Daughter's blouse and scarf -->
+  <path fill="#fff5da" d="M146 387Q132 356 174 331L335 285Q411 247 510 278Q584 297 579 456L556 539H246Z"/>
+  <path fill="#ffd893" stroke="none" d="M402 373L551 316Q520 339 483 344Q578 361 533 464L487 519L433 505Z"/>
+  <path fill="#2367cf" d="M324 208C318 184 321 124 375 108C444 84 495 128 514 184C529 229 528 271 566 296C539 312 508 315 486 311Q455 349 383 381C384 341 306 297 302 269C293 247 311 234 324 208Z"/>
+  <path stroke="none" fill="#154ca6" d="M347 189L463 202C446 275 394 298 362 317L341 347L310 278Z"/>
+  <path fill="#154ca6" d="M335 208Q327 166 373 140C424 112 475 155 473 197C471 239 433 282 394 294C362 303 322 253 335 208Z"/>
+  <g transform="rotate(-13 401 211)">
+   <path fill="#ffb47d" d="M349 163Q330 198 341 230C347 260 368 281 393 282Q412 283 441 256Q458 235 459 195L407 146Z"/>
+   <path fill="#ee825c" stroke="none" d="M348 180L352 165L400 148L453 190L444 203Q404 194 375 163Q371 186 340 200L341 191Z"/>
+   <path fill="#102d46" d="M335 193Q363 184 375 156Q404 192 458 202L456 175Q443 143 410 139Q351 130 335 193Z"/>
+   <path fill="#192f46" stroke="none" d="M349 210Q357 194 373 208Q374 211 369 210Q361 206 349 210M401 205Q413 188 429 201Q416 198 406 206Q401 208 401 205"/>
+   <path d="M351 221q10 12 21-2M401 217q14 13 23-5l4-2" stroke-width="4" fill="none"/>
+   <path d="M386 220q-2 9-7 14l7 2" fill="none" stroke="#a1452c" stroke-width="2.6"/>
+   <path fill="#833d35" stroke-width="2.6" d="M373 247Q391 253 408 238Q396 270 373 247Z"/>
+   <path fill="#fff9df" stroke="none" d="M378 249Q389 253 404 243Q394 256 378 249"/>
+   <g stroke="none" fill="#f48264"><ellipse cx="354" cy="236" rx="10" ry="6"/><ellipse cx="427" cy="227" rx="13" ry="7"/></g>
+  </g>
+  <path fill="#2367cf" d="M325 204Q322 164 340 137C363 106 392 101 421 107C499 118 514 217 473 276Q443 320 383 381Q414 327 346 306C410 283 459 251 459 198C458 163 424 132 392 143C369 149 344 171 335 209Z"/>
+  <path fill="none" stroke="#93d9ff" stroke-width="4" d="M344 149Q377 100 429 121M415 309Q450 284 462 260"/>
+  <path fill="none" stroke="#113d82" stroke-width="3" d="M487 179Q494 234 463 271M456 321Q486 298 499 258M509 252Q511 278 532 291"/>
+  <circle cx="455" cy="299" r="9" fill="#ffcc58" stroke-width="2.5"/>
+  <circle cx="452" cy="296" r="2.6" fill="#fffce4" stroke="none"/>
+  <!-- Grandmother's batik blouse -->
+  <g fill="#ffb23c"><path id="blouse" d="M122 512C118 402 129 344 206 318L272 297C341 286 368 336 387 404L408 539H124Z"/>
+  </g><use href="#blouse" fill="url(#kawung)"/>
+  <path fill="#f37e2e" d="M208 313Q214 302 226 301L283 301Q316 315 295 381L272 365L250 383Q206 351 208 313Z"/>
+  <path fill="#ee975e" d="M225 271L286 284L286 308Q297 328 272 365Q226 335 224 313Z"/>
+  <path fill="#ba5745" stroke="none" d="M228 279L284 298L287 321L284 336Q247 338 226 306Z"/>
+  <path d="M272 365Q290 421 291 500M190 398Q207 420 213 464M329 393L344 476" fill="none" stroke-width="3"/>
+  <g fill="#fff2cf" stroke-width="2"><circle cx="292" cy="397" r="5"/><circle cx="300" cy="437" r="5"/></g>
+  <!-- Silver hair, features and spectacles -->
+  <g transform="rotate(9 260 237)">
+   <path fill="#8fadc4" d="M207 200C188 215 145 202 145 168C144 129 190 116 213 139Q234 163 207 200Z"/>
+   <path d="M155 168Q157 136 191 140M164 185Q158 161 181 151" stroke="#e9f4f1" stroke-width="4" fill="none"/>
+   <path fill="#d9e5e7" d="M192 265Q165 251 164 216C160 168 204 136 245 138Q270 134 284 146Q334 150 347 196Q353 219 340 246L272 277Z"/>
+   <path fill="#84a2ba" stroke="none" d="M176 202Q177 231 196 238L193 263Q168 244 169 215M202 228Q252 211 273 178Q252 239 206 251Z"/>
+   <path fill="#f9ab73" d="M205 228C237 228 279 195 281 173C290 203 325 197 339 224C347 241 341 282 317 304Q292 327 249 311Q218 300 207 275Q188 281 181 260C172 235 193 228 205 243Z"/>
+   <path fill="#e67f52" stroke="none" d="M208 230Q248 227 281 182Q286 195 306 202Q276 199 256 219Q244 234 208 244M205 260Q195 243 188 251Q193 242 205 253ZM221 279Q242 301 271 305Q294 313 318 298Q304 315 282 315Q241 313 221 279"/>
+   <path d="M189 250q8-8 15 8M255 216q11-4 18-12M265 221l11-7M227 272l-7 5M232 277l-6 6M328 264l7 3" fill="none" stroke-width="2.2" stroke="#a54832"/>
+   <path d="M180 209Q197 171 239 161M185 224Q214 222 247 187M279 152Q293 181 322 185" fill="none" stroke="#91aabe" stroke-width="3"/>
+   <path d="M193 184Q211 159 247 151M197 205Q239 193 262 161M304 161Q326 169 334 187" fill="none" stroke="#fffdf5" stroke-width="5"/>
+   <circle cx="201" cy="274" r="7" fill="#ffdc6e" stroke-width="2.5"/>
+   <path fill="none" d="M234 236Q244 225 258 230M304 224Q318 218 327 228" stroke-width="5" stroke="#726566"/>
+   <g stroke="none" fill="#ed785a"><ellipse cx="239" cy="267" rx="15" ry="8"/><ellipse cx="323" cy="260" rx="12" ry="7"/></g>
+   <g fill="none">
+    <path stroke-width="4" d="M242 251q11 11 21-2M305 245q10 10 18-1"/>
+    <path stroke="#ad5031" stroke-width="2.8" d="M288 248q2 10 10 15q0 6-10 6M266 269q-8 5-8 12"/>
+    <path d="M203 242l25 8M277 247q7-9 15-2"/>
+    <circle cx="253" cy="253" r="24"/><circle cx="315" cy="247" r="23"/>
+    <path d="M268 283Q287 297 305 276" stroke-width="4"/>
+    <path d="M282 298l10-1" stroke="#a54832" stroke-width="2.6"/>
+   </g>
+  </g>
+  <!-- The embrace -->
+  <path fill="#ffb47d" d="M173 329Q158 322 137 336Q121 344 118 362Q117 376 125 374C124 389 134 390 138 382Q142 398 151 383Q159 391 166 371Q172 352 192 348Q194 334 173 329Z"/>
+  <path fill="none" stroke-width="2.6" d="M125 374q3-16 13-22M138 382q1-16 13-25M151 383q3-13 11-19"/>
+  <!-- The phone is held in front of both figures -->
+  <g transform="rotate(-14 382 397)">
+   <rect x="341" y="341" width="79" height="134" rx="13" fill="#112e48"/>
+   <rect x="337" y="341" width="76" height="134" rx="12" fill="#3378bf"/>
+   <path d="M346 348h55" stroke="#9edff6" stroke-width="3"/>
+   <rect x="345" y="351" width="27" height="38" rx="9" fill="#113852" stroke="none"/>
+   <g fill="#9be1fc" stroke="#9be1fc" stroke-width="1.4"><circle cx="354" cy="361" r="5"/><circle cx="354" cy="377" r="5"/><circle cx="366" cy="369" r="2"/></g>
+   <path fill="#f6f7e9" stroke="none" d="M370 410C361 400 376 394 379 404C386 394 398 403 389 411L379 420Z"/>
+  </g>
+  <path fill="#ffb47d" d="M463 424L451 406Q446 393 435 385L423 374Q411 366 410 378L416 399L379 398C362 398 365 411 379 414L395 417L370 417C355 419 360 433 376 434L395 435L380 436Q362 440 379 451L410 455Q442 478 465 466L485 478L506 439Z"/>
+  <path fill="none" stroke-width="2.6" d="M395 417l12 2M395 435l11 1M412 455l10-2M415 399l9 2"/>
+  <path fill="#f8bc48" d="M455 467L482 415L510 429L490 490Z"/>
+  <path fill="#fff6db" d="M531 336Q579 365 575 463Q564 533 471 493L457 480L494 414L519 423L512 385"/>
+  <path fill="none" stroke-width="3" d="M519 423l21 10M518 422l17-3M503 475l-15-9"/>
+  <path fill="#176064" stroke="none" d="M33 488Q86 385 185 451Q218 439 242 497L308 549H49ZM496 542Q528 463 561 468Q559 411 627 429V540Z"/>
+  <use href="#sprig" color="#154d53" stroke="none" transform="translate(146 480) rotate(-22) scale(.74)"/>
+  <use href="#sprig" color="#124e5a" stroke="none" transform="translate(527 505) scale(-.93 .93) rotate(-10)"/>
+  <use href="#sprig" color="#85bb71" stroke="none" transform="translate(576 480) rotate(11) scale(.46)"/>
+ </g>
+ <g class="warm-heart">
+  <path fill="#f5654f" stroke="#9f302d" stroke-width="2.4" d="M298 127Q261 108 271 93Q282 82 294 98C299 65 344 79 298 127Z"/>
+  <path d="M279 97q2-4 7 0" fill="none" stroke="#fff1cf" stroke-width="3.2"/>
+  <path d="M257 104l-13-3M264 85l-8-9M286 75l-2-13" fill="none" stroke="#d94f35" stroke-width="4"/>
+ </g>
+ <g fill="#ffad26"><use href="#spark" transform="translate(91 183) scale(1.5)"/><use href="#spark" transform="translate(610 214) scale(1.5)"/><use href="#spark" transform="translate(628 196) scale(.7)"/></g>
+</svg>

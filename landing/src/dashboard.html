@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<title>Admin · SigapLansia</title>
+<link rel="icon" href="/assets/sigap-favicon.png">
+<link rel="stylesheet" href="/admin.css">
+<script type="module" src="/admin.js"></script>
+</head>
+<body>
+<header><div class="wrap bar">
+  <a aria-label="Beranda SigapLansia" href="/"><img src="/assets/sigap-header.png" alt="SigapLansia"></a>
+  <span class="admin"><i data-lucide="shield-check"></i> Admin</span>
+  <button id="logout" hidden><i data-lucide="log-out"></i> Keluar</button>
+</div></header>
+<main>
+<p id="splash" role="status">Memeriksa sesi…</p>
+<section id="auth" hidden>
+  <div class="welcome"><!-- family scene --></div>
+  <form id="login" method="post">
+    <i class="key" data-lucide="lock-keyhole"></i>
+    <h1>Masuk sebagai admin</h1>
+    <p>Kelola akun dan pantau pendaftaran di setiap Posyandu.</p>
+    <label for="password">Sandi admin</label>
+    <div class="field"><input id="password" name="password" type="password" autocomplete="current-password" maxlength="256" required><button type="button" id="view" aria-label="Tampilkan sandi"><i data-lucide="eye"></i></button></div>
+    <p id="auth-error" class="error" role="alert" hidden></p>
+    <button type="submit" class="primary">Masuk <i data-lucide="arrow-right"></i></button>
+    <small>Khusus pengelola SigapLansia. Masuk tanpa SMS.</small>
+  </form>
+</section>
+<section id="panel" class="wrap" hidden>
+  <div class="bar heading"><div><h1>Daftar akun</h1><p id="updated" role="status"></p></div>
+    <button id="refresh"><i data-lucide="refresh-cw"></i> Segarkan</button>
+  </div>
+  <p role="alert" class="error" id="problem" hidden></p>
+  <div id="stats">
+    <div><i data-lucide="users"></i><span>Total akun</span><strong id="total">—</strong></div>
+    <div><i data-lucide="user-check"></i><span>Aktif</span><strong id="active">—</strong></div>
+    <div><i data-lucide="clock"></i><span>Belum aktivasi</span><strong id="pending">—</strong></div>
+    <div><i data-lucide="message-square"></i><span>Permintaan SMS hari ini</span><strong id="usage">—</strong></div>
+  </div>
+  <section class="list" aria-label="Pengguna">
+    <div class="filters">
+      <label class="field"><i data-lucide="search"></i><input id="query" aria-label="Cari nama atau empat digit terakhir" type="search" placeholder="Nama atau 4 digit terakhir"></label>
+      <select aria-label="Posyandu" id="site"><option value="">Semua Posyandu</option></select>
+      <select aria-label="Peran" id="role"><option value="">Semua peran</option><option value="cadre">Kader</option><option value="family">Keluarga</option><option value="neighbor">Tetangga</option><option value="puskesmas">Puskesmas</option></select>
+      <select aria-label="Status" id="status"><option value="">Semua status</option><option value="active">Aktif</option><option value="pending_activation">Belum aktivasi</option><option value="paused">Dijeda</option><option value="never">Belum masuk</option><option value="nosms">SMS dibatasi</option></select>
+    </div>
+    <table><thead><tr><th>Pengguna</th><th>Peran &amp; Posyandu</th><th>Status akun</th><th>Login terakhir</th><th>Izin SMS</th><th>Detail</th></tr></thead><tbody id="records"></tbody></table>
+    <div id="empty" hidden><h2>Belum ada akun</h2><p>Pendaftaran baru akan muncul di sini.</p><button id="clear">Hapus filter</button></div>
+    <div class="bar bottom"><span id="count" aria-live="polite"></span><div><button aria-label="Sebelumnya" id="prev"><i data-lucide="chevron-left"></i></button><button aria-label="Berikutnya" id="next"><i data-lucide="chevron-right"></i></button></div></div>
+  </section>
+  <p class="hint">Waktu dalam WIB. Daftar diperbarui setiap menit saat halaman aktif. Penghitung SMS menunjukkan jumlah permintaan, termasuk yang gagal setelah diteruskan.</p>
+</section>
+</main>
+<dialog id="detail" aria-labelledby="detail-name">
+  <div class="bar"><b>Detail akun</b><button id="close" aria-label="Tutup"><i data-lucide="x"></i></button></div>
+  <h2 id="detail-name"></h2><p id="identity"></p><dl></dl>
+  <div id="actions">
+    <button data-do="rename"><i data-lucide="pencil"></i> Ubah nama</button>
+    <button id="toggle-sms"></button><button id="toggle-account"></button>
+  </div>
+  <form id="confirm" hidden>
+    <label id="confirm-label" for="new-name"></label>
+    <input id="new-name" maxlength="80" autocomplete="off" required>
+    <p id="warning"></p>
+    <div class="bar"><button type="button" id="cancel">Batal</button><button class="primary" type="submit">Simpan</button></div>
+  </form>
+  <p id="update-error" class="error" role="alert" hidden></p>
+</dialog>
+<div id="toast" role="status" hidden></div>
+</body>
+</html>
