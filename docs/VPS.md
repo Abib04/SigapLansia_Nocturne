@@ -2,7 +2,7 @@
 
 ## Phone registration build
 
-The website offers [Android build 13](https://sigaplansia.my.id/SigapLansia-1.0.0-13-universal.apk) for the [Traccar team trial](#traccar-cloud-and-firebase-custom-authentication).
+The website offers [Android build 14](https://sigaplansia.my.id/SigapLansia-1.0.0-14-universal.apk) for the [Traccar team trial](#traccar-cloud-and-firebase-custom-authentication).
 The [build 12 APK](https://sigaplansia.my.id/SigapLansia-1.0.0-12-arm64.apk) remains available for ARM64.
 The [build 10](https://sigaplansia.my.id/SigapLansia-1.0.0-10-stitch-arm64.apk) and [build 8](https://sigaplansia.my.id/SigapLansia-1.0.0-8-verify-arm64.apk) downloads are archived. Update before requesting a new SMS.
 The original [Android build 6](https://sigaplansia.my.id/SigapLansia-1.0.0-6-arm64.apk) remains available. On 16 December the team removed the four
@@ -51,7 +51,7 @@ review for handling personal data remain separate rollout decisions.
 
 ## Traccar Cloud and Firebase custom authentication
 
-Builds 12 and 13 use the [Traccar Cloud API](https://www.traccar.org/http-sms-api/)
+Builds 12 through 14 use the [Traccar Cloud API](https://www.traccar.org/http-sms-api/)
 to forward the destination and a six-digit OTP to the team phone. The server
 requests SIM 1 with the numeric field `"slot": 0` on every send. It never
 retries on SIM 2. Carrier charges can apply and recipients can see the SIM number.
@@ -68,13 +68,30 @@ SMS-blocked accounts cannot request one. A valid OTP provides phone
 authentication. It grants no new access to senior records.
 
 Azure reserves the daily quota before contacting the gateway. The existing
-team limit is five attempts per WIB day, with three per number and a
+team limit with the API override is ten attempts per WIB day, with five per number and a
 60-second resend interval. Timeouts count. Each challenge is bound to the
 provider and phone, expires within five minutes and allows five guesses.
 Firestore holds a keyed digest of the code. The server consumes the challenge
 before issuing a [Firebase custom token](https://firebase.google.com/docs/auth/flutter/custom-auth).
 Provider acceptance alone cannot sign a person in or prove delivery to a handset.
 No automatic retry or paid fallback runs.
+
+### Build 14 OTP settings
+
+Install [the API override](../deploy/sigaplansia-otp.conf) as
+`/etc/systemd/system/sigaplansia.service.d/90-otp.conf` on the Traccar host.
+It sets `SIGAP_TRACCAR_DAILY_LIMIT=10` and caps swap for this service at
+24 MiB. The stored provider configuration and usage counters stay intact.
+Without the override, Traccar takes the team limit from its credential file.
+Run `systemctl daemon-reload` and restart only `sigaplansia.service`.
+Check the API health, memory pressure and swap after the restart.
+
+Build 14 waits up to 45 seconds for each SMS request and verification.
+Insert the two-route OTP location from the [Nginx example](../deploy/nginx.conf.example)
+before the general API location on the SigapLansia API host. Test with
+`nginx -t` before a graceful reload. Other routes retain the 25-second timeout.
+The app distinguishes a one-minute cooldown from daily limits that renew at
+midnight WIB. A disconnected request may still count if the reservation committed.
 
 ### Switch an existing VerifyNow pilot
 
@@ -89,7 +106,7 @@ No automatic retry or paid fallback runs.
 3. Build the development-signed team APK in `app/` with only the Traccar SMS flag.
 
 ```powershell
-flutter build apk --release --target-platform android-arm,android-arm64,android-x64 --build-number=13 -t lib/main_cloud.dart --dart-define=SIGAP_API_ORIGIN=https://api.sigaplansia.my.id --dart-define=SIGAP_ENABLE_FCM=true --dart-define=SIGAP_TRACCAR_SMS=true
+flutter build apk --release --target-platform android-arm,android-arm64,android-x64 --build-number=14 -t lib/main_cloud.dart --dart-define=SIGAP_API_ORIGIN=https://api.sigaplansia.my.id --dart-define=SIGAP_ENABLE_FCM=true --dart-define=SIGAP_TRACCAR_SMS=true
 ```
 
 4. Confirm the APK signature, run the [website checks](../landing/README.md#release)

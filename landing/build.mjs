@@ -6,8 +6,8 @@ import { resolve } from 'node:path';
 
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
 const digest = data => createHash('sha256').update(data).digest('hex');
-const apk = 'SigapLansia-1.0.0-13-universal.apk';
-const hash = '0ea93703dd7874b7004043cb0a7335a8855339017d8bebcd04f4d7768d6498be';
+const apk = 'SigapLansia-1.0.0-14-universal.apk';
+const hash = '9a1260a17534f176dad1f7233d56ccfa7563e6ff9624dae93d845100228bc33a';
 const dir = 'build/site';
 const files = [];
 const put = async (dest, bytes) => {

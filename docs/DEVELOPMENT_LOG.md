@@ -1310,6 +1310,41 @@ and the pinned SHA-256 above. This verifies the file contents. The initial
 single browser transfer remains a separate, incomplete check.
 The public API health endpoint returned success after activation.
 
+## 18 December 2026 · Android build 14
+
+The previous [GitHub checkpoint](https://github.com/Abib04/SigapLansia_Nocturne/commit/230db49e703d9eaaee8fcf64d29539d1da1cb22b) includes build 13.
+Codex assisted with the OTP changes, tests and Azure release.
+
+**SMS access.** A request ended with HTTP 499 near the previous 20-second
+client deadline. Earlier attempts had reached the per-number quota. The
+[client](../app/lib/src/access/sms_access.dart) now waits up to 45 seconds
+for each OTP operation and distinguishes the one-minute cooldown from daily
+limits. The [API](../functions/src/vps/sms.ts) limits the team to ten
+reservations per WIB day and each Traccar number to five. A disconnect
+detected before dispatch stops the send. A committed reservation still
+counts. The SIM, five-minute validity and verification attempts stay unchanged.
+
+**Server.** The [access checks](../functions/src/vps/smsEligibility.ts)
+batch Firestore reads and skip unnecessary staff reads for Kader. Permission
+checks run on each request. The [service override](../deploy/sigaplansia-otp.conf)
+limits API swap to 24 MiB. The two OTP routes have a 45-second proxy read
+timeout. Other API routes keep 25 seconds. See [deployment notes](VPS.md#build-14-otp-settings).
+
+**Checks.** All 111 Flutter tests, 28 backend unit tests and 28 Firebase
+emulator tests passed. Tests covered 30-second responses, the 45-second
+deadline without automatic resend, competing requests for the last slot,
+same-day quota preservation and rollover at midnight WIB. Flutter analysis,
+the APK and web builds, and the landing page download test passed.
+
+**Release.** The Android 7.0+ universal APK uses the same development
+certificate as build 13. All 29 HTTPS files matched the site manifest.
+The complete 60,903,472-byte download matched SHA-256
+`9a1260a17534f176dad1f7233d56ccfa7563e6ff9624dae93d845100228bc33a`.
+The public API returned HTTP 200 for health and 400 for both empty OTP
+requests. Usage stayed at four reservations, with no test SMS or push.
+The previous API and website releases remain available for rollback.
+Live SIM delivery and Firebase sign-in on build 14 still need a device test.
+
 ## Remaining daily targets (WIB, planned)
 
 The [team rundown](RUNDOWN.md) contains time blocks, screen IDs, acceptance
