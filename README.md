@@ -12,14 +12,14 @@ Android entry points run locally and the cloud client is in pilot testing.
 **V1 sign-in for judging.** Table 4.1 of the proposal specifies Firebase
 Phone Authentication with allowlisted Indonesian test numbers. On build 6
 use the team's private test code for the selected number. No carrier SMS
-is delivered for these tests. Build 12 is the team SMS trial. A team phone sends
+is delivered for these tests. Build 13 is the team SMS trial. A team phone sends
 the code through its SIM. The Azure API verifies it before issuing a Firebase
 custom token. Update from builds 8 and 10 before requesting a new SMS.
 
 | Entry point | What to try |
 | --- | --- |
 | [Admin dashboard](https://sigaplansia.my.id/dashboard) · [Setup](docs/VPS.md#web-administration) | Owner-only web access to registration, last login, account controls and SMS eligibility. |
-| [Android build 12](https://sigaplansia.my.id/SigapLansia-1.0.0-12-arm64.apk) · [SMS setup](docs/VPS.md#traccar-cloud-and-firebase-custom-authentication) | Development-signed ARM64 test APK. For Kader registration, tap **Need an account? Contact your volunteer** and then **Register as a Kader**. A participating Kader can register Caregivers and a Puskesmas contact. The SMS goes through Traccar Cloud and the team phone. |
+| [Android build 13](https://sigaplansia.my.id/SigapLansia-1.0.0-13-universal.apk) · [SMS setup](docs/VPS.md#traccar-cloud-and-firebase-custom-authentication) | Development-signed test APK for Android 7.0+ on ARMv7, ARM64 and x86-64. For Kader registration, tap **Need an account? Contact your volunteer** and then **Register as a Kader**. A participating Kader can register Caregivers and a Puskesmas contact. The SMS goes through Traccar Cloud and the team phone. |
 | [Android build 6](https://sigaplansia.my.id/SigapLansia-1.0.0-6-arm64.apk) · [Setup](docs/VPS.md#phone-registration-build) | Original V1 download for Firebase Phone Auth with private test codes. |
 | [Live website](https://sigaplansia.my.id/) · [Web demo](https://sigaplansia.my.id/#demo) | Try a three-question Daily Check in Indonesian or English without signing in. Rotate the phone and switch between the three sample roles. |
 | [Stages 1–4 · Firebase emulators](docs/FIREBASE_LOCAL.md) · `app/lib/main_emulator.dart` | Use 18 synthetic seniors to try onboarding, Daily Check, alert follow-up, referrals, offline cards and neighbor invitations. |
@@ -57,7 +57,7 @@ messaging the cloud Gradle target also reads the generated Android fields.
 Keep the emulator's default Firebase app free of native configuration. Run
 backend commands from the repository root, where the emulator config lives.
 
-For build 12 use the [Traccar build command](docs/VPS.md#traccar-cloud-and-firebase-custom-authentication). Supply
+For the universal build 13 APK use the [Traccar build command](docs/VPS.md#traccar-cloud-and-firebase-custom-authentication). Supply
 the deployed HTTPS origin as `SIGAP_API_ORIGIN` and omit `SIGAP_TEST_PHONES`.
 Keep Indonesia enabled for Firebase Phone Authentication. Sending carrier
 SMS through Firebase Phone Auth in build 6 requires
@@ -272,6 +272,7 @@ No clinical danger-sign catalog is shipped in this milestone.
 | 17 Dec 2026 | Connected Android build 8 to Message Central VerifyNow through Azure and Firebase custom authentication. Published build 8 on the [website](https://sigaplansia.my.id/). | [Setup and limits](docs/VPS.md#message-central-verifynow) · [Verification](docs/DEVELOPMENT_LOG.md). The versioned build 6 download remains available. |
 | 18 Dec 2026 | Released Android build 11 for the Traccar team trial. Azure validates the six digits before Firebase custom sign-in. | [Test evidence and limits](docs/DEVELOPMENT_LOG.md#18-december-2026--traccar-cloud-and-android-build-11) · [Setup](docs/VPS.md#traccar-cloud-and-firebase-custom-authentication). |
 | 18 Dec 2026 | Updated notification enrollment, senior registration and caregiver records in build 12. | [Checks and remaining device test](docs/DEVELOPMENT_LOG.md#18-december-2026--android-build-12) |
+| 18 Dec 2026 | Published Android build 13 for ARMv7, ARM64 and x86-64 with foreground and background notification banners. | [Android notification settings](docs/VPS.md#android-notification-banners) |
 
 At 16:00 WIB, an active elder without a check
 generates one alert. A cadre claims it, records contact and an observation,
@@ -302,7 +303,10 @@ covers the backend, Android app, automated checks and deployment.
 ## Known limitations
 
 Use the debug APK with the three USB port forwards in the [setup guide](docs/FIREBASE_LOCAL.md).
-The website offers a development-signed ARM64 test APK (1.0.0, build 12).
+The website offers a development-signed test APK (1.0.0, build 13).
+Open it once after updating and allow notifications. Banner visibility depends
+on Google Play services, [Android notification settings](docs/VPS.md#android-notification-banners)
+and Do Not Disturb.
 SMS login requires an approved Kader or a member registered by a Kader
 at a participating site. Traccar Cloud and the sending phone receive the
 destination and code. The phone must stay online with an active SIM.

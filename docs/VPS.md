@@ -2,7 +2,8 @@
 
 ## Phone registration build
 
-The website offers [Android build 12](https://sigaplansia.my.id/SigapLansia-1.0.0-12-arm64.apk) for the [Traccar team trial](#traccar-cloud-and-firebase-custom-authentication).
+The website offers [Android build 13](https://sigaplansia.my.id/SigapLansia-1.0.0-13-universal.apk) for the [Traccar team trial](#traccar-cloud-and-firebase-custom-authentication).
+The [build 12 APK](https://sigaplansia.my.id/SigapLansia-1.0.0-12-arm64.apk) remains available for ARM64.
 The [build 10](https://sigaplansia.my.id/SigapLansia-1.0.0-10-stitch-arm64.apk) and [build 8](https://sigaplansia.my.id/SigapLansia-1.0.0-8-verify-arm64.apk) downloads are archived. Update before requesting a new SMS.
 The original [Android build 6](https://sigaplansia.my.id/SigapLansia-1.0.0-6-arm64.apk) remains available. On 16 December the team removed the four
 pilot identities, four fictional sign-in entries and all pilot records.
@@ -50,7 +51,7 @@ review for handling personal data remain separate rollout decisions.
 
 ## Traccar Cloud and Firebase custom authentication
 
-Build 12 uses the [Traccar Cloud API](https://www.traccar.org/http-sms-api/)
+Builds 12 and 13 use the [Traccar Cloud API](https://www.traccar.org/http-sms-api/)
 to forward the destination and a six-digit OTP to the team phone. The server
 requests SIM 1 with the numeric field `"slot": 0` on every send. It never
 retries on SIM 2. Carrier charges can apply and recipients can see the SIM number.
@@ -88,7 +89,7 @@ No automatic retry or paid fallback runs.
 3. Build the development-signed team APK in `app/` with only the Traccar SMS flag.
 
 ```powershell
-flutter build apk --release --target-platform android-arm64 --build-number=12 -t lib/main_cloud.dart --dart-define=SIGAP_API_ORIGIN=https://api.sigaplansia.my.id --dart-define=SIGAP_ENABLE_FCM=true --dart-define=SIGAP_TRACCAR_SMS=true
+flutter build apk --release --target-platform android-arm,android-arm64,android-x64 --build-number=13 -t lib/main_cloud.dart --dart-define=SIGAP_API_ORIGIN=https://api.sigaplansia.my.id --dart-define=SIGAP_ENABLE_FCM=true --dart-define=SIGAP_TRACCAR_SMS=true
 ```
 
 4. Confirm the APK signature, run the [website checks](../landing/README.md#release)
@@ -272,6 +273,22 @@ stale morning reminders after 16:00. Daily checks and seven-day summaries
 commit in one transaction. Existing dashboards refresh on a timer and on
 demand. Revision checks avoid reloading the entire history on unchanged
 polls. Manual refresh always fetches the full authorized session.
+
+### Android notification banners
+
+Build 13 registers the high-importance `sigaplansia_care` channel at process
+startup on Android 8+. The VPS sets FCM delivery priority to high and requests
+sound, vibration and a high display priority for Android 7. While the dashboard
+is active the app posts a single system notification using local generic text.
+In the background Android handles the FCM notification. Tapping it opens the
+standard authenticated app. The recipient rules and retry limits are unchanged.
+
+After updating, open the app, allow notifications and check **Daily checks and
+follow-ups** (**Cek harian dan tindak lanjut**). Enable pop-up or floating
+notifications where the phone offers that option. Silent channels, Do Not
+Disturb and device settings can prevent banners. Devices need working Google
+Play services for this FCM client. Check foreground and background delivery
+separately on an unlocked phone before recording a device result.
 
 ### Caregiver notifications
 

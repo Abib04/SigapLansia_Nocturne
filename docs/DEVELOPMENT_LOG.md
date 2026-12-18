@@ -1266,6 +1266,50 @@ handset sign-in after the change remains unverified.
 
 **Release verification.** The ARM64 APK and Flutter Web release compiled. The Android package and development signing certificate match build 11. After owner approval, the Azure API and [build 12 download](https://sigaplansia.my.id/SigapLansia-1.0.0-12-arm64.apk) went live. The 29 website files passed manifest verification. The API health check succeeded and the dashboard and versioned downloads for builds 11 and 12 returned HTTP 200. Local and public browser checks passed. Both downloads matched the 24,635,338-byte APK with SHA-256 `a0d485fc48a3a05b9834aa8a803ddd95da1c68f070bd37f7d712702f8ed068bd`. At the time this entry was drafted, no Git commit or push had been made.
 
+## 18 December 2026 · Android build 13
+
+The prior [GitHub checkpoint](https://github.com/Abib04/SigapLansia_Nocturne/commit/1c4b3a2156243e88a1a8d4b01bf1b450180e40cc) includes build 12.
+
+**Notification delivery.** For the missed-check and Caregiver workflows,
+[the VPS sender](../functions/src/vps/push.ts) now requests high priority on
+both initial sends and retries. The Android application creates a shared
+notification channel before any activity starts. The [Flutter gateway](../app/lib/src/access/firebase_gateway.dart)
+requests a native alert when a signed-in dashboard receives a foreground
+notification. Android handles background notifications. Role and assignment
+checks still apply. No clinical details appear in the alert. See the
+[device settings](VPS.md#android-notification-banners).
+
+**Local release.** The development-signed 1.0.0+13 APK targets Android 7.0+
+on ARMv7, ARM64 and x86-64. Its application ID and signer match build 12.
+The landing page checks the 60,837,936-byte download against SHA-256
+`0ea93703dd7874b7004043cb0a7335a8855339017d8bebcd04f4d7768d6498be`.
+The 29 local site files matched their manifest. Codex assisted with
+implementation, packaging and checks. No test SMS or push was sent.
+On-device banner appearance with the app open and in the background still
+needs confirmation.
+
+**Checks and release.** Android and Flutter Web compiled. Flutter analysis
+found no issues. All 108 Flutter tests, 27 Node unit tests and 27 isolated
+Firebase integration tests passed. The initial parallel Flutter run exhausted
+local memory. It passed with one worker. The Firebase CLI timed out reporting
+success after emulator shutdown. A run with a separate CLI configuration
+exited cleanly. Local browser tests verified the downloaded file and controls.
+
+With owner approval, the Azure API switched to the verified release with
+the Caregiver queue and its corresponding scheduler and follow-up handlers.
+The previous Azure release still used the older push sender. The new process
+passed the HTTPS health check. The site switched to build 13, all 29 live
+files matched the manifest and all six versioned APK paths returned HTTP 200.
+The prior API and site releases remain available for rollback.
+After the switch, the public browser showed build 13 and started the
+download. That browser transfer was canceled before the digest check.
+A separate full HTTPS GET from Azure returned the expected APK SHA-256.
+The laptop completed the public download in eight HTTPS ranges. Their
+concatenated bytes matched all 60,837,936 bytes of the signed local build
+and the pinned SHA-256 above. This verifies the file contents. The initial
+single browser transfer remains a separate, incomplete check.
+The public API health endpoint returned success after activation.
+
 ## Remaining daily targets (WIB, planned)
 
 The [team rundown](RUNDOWN.md) contains time blocks, screen IDs, acceptance
