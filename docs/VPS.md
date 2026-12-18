@@ -2,7 +2,7 @@
 
 ## Phone registration build
 
-The website offers [Android build 14](https://sigaplansia.my.id/SigapLansia-1.0.0-14-universal.apk) for the [Traccar team trial](#traccar-cloud-and-firebase-custom-authentication).
+The website offers [Android build 15](https://sigaplansia.my.id/SigapLansia-1.0.0-15-universal.apk) for the [Traccar team trial](#traccar-cloud-and-firebase-custom-authentication).
 The [build 12 APK](https://sigaplansia.my.id/SigapLansia-1.0.0-12-arm64.apk) remains available for ARM64.
 The [build 10](https://sigaplansia.my.id/SigapLansia-1.0.0-10-stitch-arm64.apk) and [build 8](https://sigaplansia.my.id/SigapLansia-1.0.0-8-verify-arm64.apk) downloads are archived. Update before requesting a new SMS.
 The original [Android build 6](https://sigaplansia.my.id/SigapLansia-1.0.0-6-arm64.apk) remains available. On 16 December the team removed the four
@@ -322,8 +322,19 @@ contact attempt leaves the alert open. The API starts a delivery attempt
 after commit. A replay of the same action creates no additional records.
 Results expire after 24 hours. The worker rechecks Posyandu, active status,
 consent and current assignment. Neighbors must also be verified. Only
-generic text reaches the lock screen. Names, observations and symptoms stay
-out of the payload.
+generic text reaches the lock screen. Names, observations and symptoms stay out
+of the notification payload.
+
+Build 15 also queues one generic notification for the assigned Kader in the
+same Firestore transaction as a newly saved Daily Check. The API dispatches
+it after commit, validates the Kader's current assignment and retries through
+the notification worker. The Kader's session shows today's server-confirmed
+check in **Notifications** after manual or scheduled refresh. The Refresh
+button requests a full authorized session. One check per elder per WIB day
+prevents duplicate receipt records. These changes do not create a missed-check
+alert or close an existing alert. FCM acceptance and actual handset display
+are separate; verify both foreground and background behavior on a registered
+Android device before reporting delivery.
 
 The five-minute worker reads `queue_area` and claims a two-minute lease per
 record. Transient failures use backoff and a maximum of three attempts

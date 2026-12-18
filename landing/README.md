@@ -48,7 +48,7 @@ The tests use only sample answers and require no sign-in.
 ## Release
 
 1. Place the approved development-signed test build at
-   `../app/build/cloud_qa/SigapLansia-1.0.0-14-universal.apk`. The APK supports
+   `../app/build/cloud_qa/SigapLansia-1.0.0-15-universal.apk`. The APK supports
    ARMv7, ARM64 and x86-64 on Android 7.0 or later. This release uses
    [Traccar Cloud](../docs/VPS.md#traccar-cloud-and-firebase-custom-authentication)
    and the team SIM. Use only synthetic senior data. Preserve the versioned

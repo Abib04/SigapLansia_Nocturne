@@ -1345,6 +1345,26 @@ requests. Usage stayed at four reservations, with no test SMS or push.
 The previous API and website releases remain available for rollback.
 Live SIM delivery and Firebase sign-in on build 14 still need a device test.
 
+## 18 December 2026 · Android build 15
+
+Updated the assigned Kader view after a Caregiver saves a Daily Check. On the
+VPS, the successful check transaction creates one hashed, idempotent receipt
+for the elder and WIB day. The API attempts generic FCM delivery after the
+save and leaves retry handling to the existing queue. A Kader's session also
+derives a receipt from today's authorized server history, so it appears in the
+in-app Notifications list even if Android notifications are disabled. The
+dashboard Refresh button fetches a new authorized session. Existing assignment
+checks are applied again before notification dispatch; no health answers or
+senior identifiers appear in push text.
+
+**Checks.** `functions npm run build` passed. The previously built Android APK
+is version 1.0.0+15, contains ARMv7, ARM64 and x86-64, and uses the same
+development signing certificate as build 14. Its SHA-256 is
+`c1819d597cc28bca47f38885f0e179908ec4d97ab63600414bcdfd1ae734b045`.
+The landing release source pins this digest. New automated integration and UI
+coverage was added but not run for this release. No SMS or push was sent to a
+handset; actual FCM receipt and foreground/background display remain unverified.
+
 ## Remaining daily targets (WIB, planned)
 
 The [team rundown](RUNDOWN.md) contains time blocks, screen IDs, acceptance

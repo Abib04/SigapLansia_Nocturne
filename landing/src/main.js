@@ -131,7 +131,7 @@ function openPanel(kind){
  if(kind==='download'){
   const cta=__APK__?`<a class="button" download href="${__APK__}">${ic('download')} ${t('Unduh APK','Download APK')} · ${english?__APK_MB__:__APK_MB__.replace('.',',')} MB</a>`:`<p>${t('APK tersedia pada rilis publik.','APK available on the public release.')}</p>`;
   show(`${label('smartphone',t('Android · Versi uji','Android · Test build'))}<h2>${t('SigapLansia untuk Android','SigapLansia for Android')}</h2>
-  <p>1.0.0 (build 14) · Android 7.0+ · ARMv7, ARM64, x86-64</p>
+  <p>1.0.0 (build 15) · Android 7.0+ · ARMv7, ARM64, x86-64</p>
   <p>${t('APK ini memakai tanda tangan pengembangan. Gunakan data lansia fiktif saat menguji aplikasi.','This APK is signed with a development key. Use fictional senior records during testing.')}</p>
   ${cta}
   <p>${t('Buka aplikasi setelah memperbarui. Izinkan notifikasi dan aktifkan banner atau notifikasi mengambang di pengaturan HP.', 'Open the app after updating. Allow notifications and enable banners or floating notifications in your phone settings.')}</p>

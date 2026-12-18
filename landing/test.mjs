@@ -114,7 +114,7 @@ try {
  await mobile.click('summary >> nth=1');assert(await mobile.isVisible('details[open] p'));
  await mobile.click('.top-cta');
  assert.match(await mobile.innerText('dialog'),/Pendaftaran Kader/);
- assert.match(await mobile.innerText('dialog'),/build 14/);
+ assert.match(await mobile.innerText('dialog'),/build 15/);
  assert.match(await mobile.innerText('dialog'),/ARMv7, ARM64, x86-64/);
  assert.match(await mobile.innerText('dialog'),/Need an account\? Contact your volunteer.*Register as a Kader/);
  assert.match(await mobile.innerText('dialog'),/OTP lewat SMS/);
@@ -140,9 +140,9 @@ try {
    assert.match(await link.innerText(),/60\.9 MB/);
    const [d]=await Promise.all([mobile.waitForEvent('download'),link.click()]);
    assert.equal(await d.failure(),null);
-   assert.equal(d.suggestedFilename(),'SigapLansia-1.0.0-14-universal.apk');
+   assert.equal(d.suggestedFilename(),'SigapLansia-1.0.0-15-universal.apk');
    const digest=createHash('sha256').update(await readFile(await d.path())).digest('hex');
-   assert.equal(digest,'9a1260a17534f176dad1f7233d56ccfa7563e6ff9624dae93d845100228bc33a');
+   assert.equal(digest,'c1819d597cc28bca47f38885f0e179908ec4d97ab63600414bcdfd1ae734b045');
    console.log('Verified downloaded registration APK',digest);
  }
  await mobile.keyboard.press('Escape');
