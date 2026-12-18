@@ -287,6 +287,55 @@ for (const sim of [false,true]) test((sim?'Traccar':'VerifyNow') +
   }
 });
 
+test('Traccar preserves usage, enforces cooldown, five per phone and ten per WIB day',async()=>{
+  const [one,two,three]=['+6281000000951','+6281000000952','+6281000000953'];
+  let instant=Date.parse('2031-01-01T23:30:00+07:00'), sent=0;
+  const config=loadTraccarConfig({cloudToken:'test-gateway:'+'x'.repeat(128),
+    secret:randomBytes(32).toString('hex'),phones:[one,two,three],dailyLimit:10},
+    async()=>{sent++;return new Response(null,{status:200})});
+  const sms=smsLogin(db,auth,config,()=>instant);
+  const data=phone=>({phone,consent:true,provider:'traccar'});
+  const before=smsLogin(db,auth,{...config,dailyLimit:5},()=>instant);
+  await assert.rejects(sms.request(data(one),()=>true),{code:'unavailable'});
+  assert.equal(sent,0);
+  for(let i=0;i<3;i++) {
+    await before.request(data(one));
+    instant+=60000;
+  }
+  const api=apiServer(routes,new Set(),sms);
+  api.listen(0,'127.0.0.1');
+  await once(api,'listening');
+  const previous=base;
+  base='http://127.0.0.1:'+api.address().port;
+  const send=(phone,status)=>call('requestSms',data(phone),status);
+  try {
+    await send(one);
+    instant+=59999;
+    assert.equal((await send(one,429)).error.details.reason,'cooldown');
+    instant++;
+    await send(one);
+    instant+=60000;
+    assert.equal((await send(one,429)).error.details.reason,'phone_daily');
+    assert.equal(sent,5);
+    for(let i=0;i<4;i++) {
+      await send(two);
+      instant+=60000;
+    }
+    const race=await Promise.all([send(two,0),send(three,0)]);
+    assert.deepEqual(race.map(r=>r.status).sort(),[200,429]);
+    assert.equal(race.find(r=>r.status===429).error.details.reason,'team_daily');
+    assert.equal((await send(three,429)).error.details.reason,'team_daily');
+    assert.equal(sent,10);
+    assert.equal((await db.doc('sms_gate/budget').get()).get('used'),10);
+    instant=Date.parse('2031-01-02T00:00:00+07:00');
+    await send(one);
+    assert.equal((await db.doc('sms_gate/budget').get()).get('used'),1);
+    assert.equal(sent,11);
+  } finally {
+    base=previous;api.close();api.closeAllConnections();
+  }
+});
+
 async function checkAdminPanel(config, owner, neighbor, family, clinic, appToken, request) {
   const password=randomBytes(18).toString('hex');
   const salt=randomBytes(16);

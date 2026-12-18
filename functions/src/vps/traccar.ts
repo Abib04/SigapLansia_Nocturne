@@ -45,7 +45,13 @@ export function traccarConfig(): SmsConfig | undefined {
   if (env.SIGAP_TRACCAR_SMS !== "1" || env.SIGAP_MESSAGECENTRAL_SMS ||
       env.SIGAP_ZENZIVA_SMS || !dir || !isAbsolute(dir)) throw invalid();
   try {
-    return loadTraccarConfig(JSON.parse(readFileSync(join(dir, "traccar.json"), "utf8")));
+    const settings = JSON.parse(readFileSync(join(dir, "traccar.json"), "utf8"));
+    const limit = env.SIGAP_TRACCAR_DAILY_LIMIT;
+    if (limit !== undefined) {
+      if (!/^(?:[1-9]|10)$/.test(limit)) throw invalid();
+      settings.dailyLimit = Number(limit);
+    }
+    return loadTraccarConfig(settings);
   } catch {
     throw invalid();
   }

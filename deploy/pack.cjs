@@ -10,7 +10,7 @@ const archive = path.join(out, 'sigaplansia-vps.tar.gz');
 const files = [
   'functions/package.json', 'functions/package-lock.json',
   ...['server.env.example','pilot.env.example','sigaplansia.service',
-    'sigaplansia.slice','sigaplansia-memory.conf',
+    'sigaplansia.slice','sigaplansia-memory.conf','sigaplansia-otp.conf',
     'sigaplansia-pilot.service','nginx-acme.conf.example','nginx.conf.example',
     'firestore.vps.rules','configure_sms.py','configure_messagecentral.py','configure_traccar.py','configure_admin.py'].map(file=>'deploy/'+file),
   'docs/VPS.md',

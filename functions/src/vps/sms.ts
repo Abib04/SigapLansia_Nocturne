@@ -25,7 +25,8 @@ export function allowsMembers(config: SmsConfig) {
 const invalid = () => new HttpsError("invalid-argument", "Check the verification details.");
 const unavailable = () => new HttpsError("unavailable", "SMS delivery unavailable.");
 const wrongCode = () => new HttpsError("invalid-argument", "Code invalid or expired.");
-const limited = () => new HttpsError("resource-exhausted", "Please wait before requesting a new code.");
+const limited = (reason: "team_daily" | "phone_daily" | "cooldown") =>
+  new HttpsError("resource-exhausted", "Please wait before requesting a new code.", {reason});
 const expiresIn = 5 * 60_000;
 const attempts = 5;
 const digestMatches = (known: string, candidate: unknown) =>
@@ -52,12 +53,13 @@ export function smsLogin(db: Firestore, auth: Auth, config: SmsConfig, now = Dat
     return {phone, boundUid: null};
   };
 
-  async function request(data: Input) {
+  async function request(data: Input, disconnected = () => false) {
     // Older clients consent to a different carrier. Never forward their data.
     const sim = provider === "traccar";
     if (Object.keys(data).length !== (sim ? 3 : 2) || data.consent !== true ||
         (sim && data.provider !== provider)) throw invalid();
     const {phone, boundUid} = await recipient(data);
+    if (disconnected()) throw unavailable();
     const ref = slot(phone);
     const challenge = randomBytes(24).toString("base64url");
     const code = config.service ? "" : randomInt(1_000_000).toString().padStart(6, "0");
@@ -69,11 +71,16 @@ export function smsLogin(db: Firestore, auth: Auth, config: SmsConfig, now = Dat
       const day = jakartaDateKey(new Date(time));
       const used = total.get("day") === day ? total.get("used") : 0;
       const sent = last.get("day") === day ? last.get("sent") : 0;
-      if (used >= config.dailyLimit || sent >= 3 || time < last.get("next")) throw limited();
+      if (disconnected()) throw unavailable();
+      if (used >= config.dailyLimit) throw limited("team_daily");
+      if (sent >= (sim ? 5 : 3)) throw limited("phone_daily");
+      if (time < last.get("next")) throw limited("cooldown");
       tx.set(budget, {day, used: used + 1});
       tx.set(ref, {day, sent: sent + 1, next: time + 60_000, challenge, boundUid, provider,
         remaining: attempts, expires: time + expiresIn, state: "sending"});
     });
+    // A client may have left while Firestore committed the reservation.
+    if (disconnected()) throw unavailable();
     const started = now();
     let delivery;
     try {

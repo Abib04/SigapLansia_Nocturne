@@ -39,13 +39,17 @@ export async function allowedAccount(db: Firestore, auth: Auth, phone: string,
     if (account && (await db.doc("users/" + account.uid).get()).exists) throw denied();
     return account;
   }
-  const profile = (await db.doc("users/" + account.uid).get()).data();
-  if (!profile || !liveSite.test(profile.posyandu_id)) throw denied();
-  const site = (await db.doc("posyandus/" + profile.posyandu_id).get()).data();
-  if (!site?.owner_uid || !profile.created_by_uid) throw denied();
-  const creator = (await db.doc("users/" + profile.created_by_uid).get()).data();
-  const owner = profile.created_by_uid === site.owner_uid ? creator :
-    (await db.doc("users/" + site.owner_uid).get()).data();
+  const pos = account.customClaims.posyandu_id;
+  if (account.disabled || typeof pos !== "string" || !liveSite.test(pos)) throw denied();
+  // Read both documents together, then cross-check the claim against the profile.
+  const [member, centre] = await db.getAll(db.doc("users/" + account.uid), db.doc("posyandus/" + pos));
+  const profile = member.data(), site = centre.data();
+  if (!profile || profile.posyandu_id !== pos || !site?.owner_uid || !profile.created_by_uid) throw denied();
+  // Only managed accounts need a creator/owner check. Never cache access across requests.
+  const ids = profile.role === "cadre" ? [] : [...new Set<string>([profile.created_by_uid, site.owner_uid])];
+  const staff = ids.length ? await db.getAll(...ids.map(id => db.doc("users/" + id))) : [];
+  const creator = staff[0]?.data();
+  const owner = profile.created_by_uid === site.owner_uid ? creator : staff[1]?.data();
   if (!eligibleProfile(profile, account, recipients, site, creator, owner)) throw denied();
   return account;
 }

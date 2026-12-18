@@ -30,6 +30,24 @@ test('Traccar requests SIM 1 on the fixed cloud endpoint for one short SMS', asy
   assert.equal(calls,1);
 });
 
+test('API override raises the team budget without changing stored settings',t=>{
+  const fs=require('node:fs'),path=require('node:path');
+  const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'sigap-test-'));
+  const file=path.join(dir,'traccar.json');
+  const original=process.env;
+  t.after(()=>{process.env=original;fs.unlinkSync(file);fs.rmdirSync(dir)});
+  fs.writeFileSync(file,JSON.stringify(settings));
+  process.env={SIGAP_TRACCAR_SMS:'1',CREDENTIALS_DIRECTORY:dir};
+  assert.equal(traccarConfig().dailyLimit,5);
+  process.env.SIGAP_TRACCAR_DAILY_LIMIT='10';
+  assert.equal(traccarConfig().dailyLimit,10);
+  for(const invalid of ['','11','-1','0','2x']){
+    process.env.SIGAP_TRACCAR_DAILY_LIMIT=invalid;
+    assert.throws(()=>traccarConfig(),/Invalid Traccar/);
+  }
+  assert.equal(JSON.parse(fs.readFileSync(file,'utf8')).dailyLimit,5);
+});
+
 test('Traccar rejects malformed credentials and conflicts before dispatch',()=>{
   for(const changes of [{cloudToken:'uuid'},{cloudToken:settings.cloudToken+'\r\nx'},
     {secret:'short'},{dailyLimit:11},{phones:[]},{phones:['+6281000000101']}]){

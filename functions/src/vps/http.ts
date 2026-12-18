@@ -91,7 +91,7 @@ export function apiServer(routes: Routes, origins: Set<string>, sms?: SmsLogin, 
       if (req.method !== "POST") throw new HttpsError("invalid-argument", "Use POST.");
       if (login) {
         if (req.headers.authorization) throw new HttpsError("invalid-argument", "Unexpected credentials.");
-        const result = await login(await parseData(req));
+        const result = await login(await parseData(req), () => res.destroyed);
         return reply(res, 200, {result});
       }
       if (!route) throw new HttpsError("not-found", "Unknown operation.");
