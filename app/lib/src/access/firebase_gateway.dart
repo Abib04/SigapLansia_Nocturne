@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'emulator_callable.dart';
 import 'device_push.dart';
 import 'session.dart';
@@ -27,6 +28,7 @@ class FirebaseGateway
   final FirebaseOptions? _options;
   static const _api = String.fromEnvironment('SIGAP_API_ORIGIN');
   static const _push = bool.fromEnvironment('SIGAP_ENABLE_FCM');
+  static const _alerts = MethodChannel('com.nocturne.sigaplansia/notifications');
   @override
   bool get isCloud => _options != null;
   late FirebaseFirestore store;
@@ -36,7 +38,17 @@ class FirebaseGateway
   Stream<void> changes(String uid) {
     if (isCloud) {
       // VPS clients use authorized revision polling. Firestore can stay closed.
-      if (_push && _android) return FirebaseMessaging.onMessage.map((_) {});
+      if (_push && _android) {
+        return FirebaseMessaging.onMessage.map((message) {
+          // Android already displays notification messages in the background.
+          // Only the foreground stream needs to post one locally.
+          if (message.notification != null &&
+              signedUid == uid &&
+              notifications?.value == PushState.ready) {
+            unawaited(_showForeground(message.notification?.android?.tag));
+          }
+        });
+      }
       return const Stream.empty();
     }
     return store
@@ -44,6 +56,16 @@ class FirebaseGateway
         .snapshots()
         .where((doc) => doc.exists && !doc.metadata.isFromCache)
         .map((_) {});
+  }
+
+  Future<void> _showForeground(String? tag) async {
+    try {
+      await _alerts.invokeMethod<void>('showForeground', tag);
+    } on PlatformException {
+      // Notification settings may change while the app is open.
+    } on MissingPluginException {
+      // Session refresh remains available without the Android bridge.
+    }
   }
 
   late FirebaseAuth auth;

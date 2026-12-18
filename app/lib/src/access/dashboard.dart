@@ -235,15 +235,6 @@ class _DashboardState extends ConsumerState<Dashboard>
           .changes(widget.access.session!.uid)
           .listen(
             (_) {
-              if (mounted &&
-                  widget.access.notifications?.value == PushState.ready) {
-                // Never display raw push data or navigate around the role guard.
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('New notification. Check your dashboard.'),
-                  ),
-                );
-              }
               debounce?.cancel();
               debounce = Timer(const Duration(milliseconds: 300), refreshHome);
             },

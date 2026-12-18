@@ -1,0 +1,7 @@
+<resources>
+    <string name="care_channel_name">Cek harian dan tindak lanjut</string>
+    <string name="care_channel_description">Pengingat pendamping, cek yang terlewat, dan kabar dari Kader.</string>
+    <string name="care_reminder">Waktunya cek harian. Buka SigapLansia.</string>
+    <string name="care_follow_up">Ada cek yang perlu ditindaklanjuti. Buka SigapLansia.</string>
+    <string name="care_update">Ada kabar baru. Periksa dasbor SigapLansia.</string>
+</resources>
