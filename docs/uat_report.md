@@ -1,11 +1,35 @@
 # SigapLansia user acceptance test worksheet
 
 **Prepared 15 December 2026 · No participant trials recorded.** Use a new row
-per attempt on 16–17 December. Keep automated results in the
+per participant attempt. Keep automated results in the
 [development log](DEVELOPMENT_LOG.md). The [local walkthrough](FIREBASE_LOCAL.md)
 lists the synthetic accounts, ports and reset procedure.
 
 ## Build and environment
+
+### Build 12 · Kader device check, 18 December 2026 WIB
+
+The installed Android package on the Xiaomi M2007J20CG (Android 12)
+reported version 1.0.0, code 12. Its SHA-256 matched the [released APK](https://sigaplansia.my.id/SigapLansia-1.0.0-12-arm64.apk)
+(`a0d485fc48a3a05b9834aa8a803ddd95da1c68f070bd37f7d712702f8ed068bd`).
+Codex operated the app over USB with the owner's approval. This was an
+engineering check with synthetic records in the team's connected Posyandu.
+No participant time was measured.
+
+| Step | Observation |
+| --- | --- |
+| Reopen the app | The existing Kader session opened without another OTP. Overview showed zero seniors, checks and outstanding checks. |
+| Check notifications | Android allowed notifications. The warning was absent on Overview. Device registration on the server and delivery still need independent confirmation. |
+| Add two seniors | Each save returned to Senior Records. The list showed Siti Aminah and Budi Santoso once each, both marked **Lives alone** and **Not checked**. The living arrangement makes them eligible for a Neighbor assignment. |
+| Check Neighbor access | The directory showed an active Neighbor. Neighbor assignments initially showed **Needs verification** and **0/3**. After the owner's actions, both invitations appeared as pending. |
+| Confirm assignment | The owner reported that the Neighbor accepted Siti. After the Kader app resumed, Siti appeared as assigned with an **Unlink** control. Budi's invitation was still pending at this checkpoint. |
+| Check Daily Check visibility | Overview changed to **2 Seniors**, **1 Checked**, **1 Not checked**. Senior Records showed Siti as checked and Budi as not checked. This confirms visibility on the Kader phone. The sender's confirmation screen and completion time were not observed. |
+| Prepare the third role | The Kader could open **Register Puskesmas**. The team deferred registration and sign-in while the third handset was unavailable. |
+
+Leave Budi unchecked for the
+16:00 WIB sweep. Confirm Kader follow-up, a Puskesmas referral and reply,
+and the final outcome on the Caregiver phone. Record handset notifications
+separately from in-app status updates.
 
 ### Build 8 · Kader registration
 
