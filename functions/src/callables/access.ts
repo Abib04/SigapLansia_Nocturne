@@ -122,7 +122,8 @@ export const getSession = onCall((request: Request) => db.runTransaction(async t
       age: birth ? ageOn(birth, today) : item.age, address: item.address, location: item.location ?? null,
       latitude: item.lat_lng?.latitude ?? null, longitude: item.lat_lng?.longitude ?? null,
       gender: item.gender, card: cards.get(doc.id), lives_alone: item.lives_alone};
-    return role !== "cadre" ? basic : {...basic, birth_date: birth ?? null, volunteer_uid: item.assigned_volunteer_uid ?? null,
+    return role !== "cadre" ? basic : {...basic, assigned_to_me: item.assigned_cadre_uid === uid,
+      birth_date: birth ?? null, volunteer_uid: item.assigned_volunteer_uid ?? null,
       contact_phone: contacts.get(item.assigned_caregiver_uid ?? item.assigned_volunteer_uid) ?? null,
       family_uid: item.assigned_caregiver_uid ?? null, family_linked: !!item.assigned_caregiver_uid};
   });

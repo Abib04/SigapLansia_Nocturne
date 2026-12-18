@@ -11,7 +11,7 @@ Object.assign(process.env, {
 });
 startVps(true);
 const {area} = require('../lib/domain');
-const {queueOutcome, queueReminder, deliverCaregiver} = require('../lib/engines/caregiverPush');
+const {queueOutcome, queueReminder, deliverNotifications} = require('../lib/engines/caregiverPush');
 const {pushDispatch} = require('../lib/vps/push');
 
 // A single worker over synthetic rows. The integration suite exercises real
@@ -63,7 +63,7 @@ test('morning job recovers after FCM failure without re-sending an accepted remi
   });
   for (let i=0;i<3;i++) {
     await queueReminder(db,'family','2030-03-01',['one']);
-    await deliverCaregiver(db,send,()=>time);
+    await deliverNotifications(db,send,()=>time);
     time += 300000;
   }
   assert.equal(attempts.length,2);
@@ -85,8 +85,8 @@ test('follow-up results reach both assigned Caregiver types and exclude patient 
   for (const kind of ['completed','escalated','contact','report','closed']) {
     queueOutcome(db,tx,kind,'private-source','one',{...elder,full_name:'Private name'});
   }
-  await deliverCaregiver(db,send);
-  await deliverCaregiver(db,send);
+  await deliverNotifications(db,send);
+  await deliverNotifications(db,send);
   for (const role of ['family','neighbor']) {
     const messages = sent.filter(m=>m.token==='fake-'+role);
     assert.equal(messages.length,5);
@@ -104,7 +104,7 @@ test('different Posyandu, paused, unverified, withdrawn consent and removed link
     elder.assigned_caregiver_uid = null;
     Object.assign(rows.get('users/neighbor'),change);
     let calls = 0;
-    await deliverCaregiver(db,async ()=>{calls++;return {accepted:true};});
+    await deliverNotifications(db,async ()=>{calls++;return {accepted:true};});
     assert.equal(calls,0);
     const states = [...rows.values()].filter(row=>row.kind).map(row=>row.push_status);
     assert.deepEqual(states,['cancelled','cancelled']);
@@ -119,9 +119,9 @@ test('an unexpired lease blocks a second worker, an abandoned lease recovers wit
   Object.assign(rows.get(key),{push_status:'sending',push_attempts:1,claim_expires_at:Timestamp.fromMillis(now+120000)});
   let calls = 0;
   const send = async ()=>{calls++;return {accepted:true};};
-  await deliverCaregiver(db,send,()=>now);
+  await deliverNotifications(db,send,()=>now);
   assert.equal(calls,0);
-  await deliverCaregiver(db,send,()=>now+300000);
+  await deliverNotifications(db,send,()=>now+300000);
   assert.equal(calls,1);
   assert.equal(rows.get(key).push_attempts,2);
 });

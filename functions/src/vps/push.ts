@@ -5,13 +5,13 @@ import {HttpsError} from "firebase-functions/v2/https";
 import {currentArea, field} from "../domain";
 import {member, Request} from "../callables/access";
 import {Dispatch} from "../engines/fcmRetryEngine";
-import {resumeCaregiver} from "../engines/caregiverPush";
+import {resumeNotifications} from "../engines/caregiverPush";
 import {jakartaDateKey} from "../engines/sevenDaySummary";
 import {invalidate} from "./revision";
 
 // A device can join after the 16:00 sweep, even before the first Kader
 // account has been provisioned. Keep the original alert and attempt budget.
-async function resumeUndelivered(db: Firestore, tx: Transaction, uid: string) {
+async function readMissedToResume(db: Firestore, tx: Transaction, uid: string) {
   const today = jakartaDateKey();
   const rows = await tx.get(db.collection("alerts").where("date_key", "==", today)
     .where("posyandu_id", "==", currentArea()).where("push_status", "==", "failed"));
@@ -22,17 +22,10 @@ async function resumeUndelivered(db: Firestore, tx: Transaction, uid: string) {
       a.push_attempts < 3 && (a.cadre_uid == null ||
         (a.cadre_uid === uid && a.last_push_error === "no-device"));
   });
-  if (!candidates.length) return false;
+  if (!candidates.length) return [];
   const seniors = await tx.getAll(...candidates.map(row => db.collection("elders").doc(row.get("elder_id"))));
-  let changed = false;
-  for (const [index, senior] of seniors.entries()) {
-    if (senior.get("active") !== true || senior.get("posyandu_id") !== currentArea() ||
-        senior.get("assigned_cadre_uid") !== uid) continue;
-    tx.update(candidates[index].ref, {cadre_uid: uid, push_status: "pending",
-      next_retry_at: null, claim_expires_at: null, last_push_error: null});
-    changed = true;
-  }
-  return changed;
+  return candidates.filter((_, i) => seniors[i].get("active") === true &&
+    seniors[i].get("posyandu_id") === currentArea() && seniors[i].get("assigned_cadre_uid") === uid);
 }
 
 // Tokens are private to the server. A device changing accounts has one owner.
@@ -52,8 +45,14 @@ export async function updatePushDevice(req: Request) {
       if (!actor.active || (actor.data.role === "neighbor" && actor.data.verification_status !== "verified")) {
         throw new HttpsError("permission-denied", "Activate your account first.");
       }
-      if (actor.data.role === "cadre") changed = await resumeUndelivered(db, tx, actor.uid);
-      if (["family", "neighbor"].includes(actor.data.role)) await resumeCaregiver(db, tx, actor.uid);
+      // Read missed alerts before the notification queue starts writing.
+      const missed = actor.data.role === "cadre" ? await readMissedToResume(db, tx, actor.uid) : [];
+      if (["cadre", "family", "neighbor"].includes(actor.data.role)) await resumeNotifications(db, tx, actor.uid);
+      for (const alert of missed) {
+        tx.update(alert.ref, {cadre_uid: actor.uid, push_status: "pending",
+          next_retry_at: null, claim_expires_at: null, last_push_error: null});
+      }
+      changed = missed.length > 0;
       tx.set(ref, {uid: actor.uid, token, updated_at: FieldValue.serverTimestamp()});
     }
     return changed;
@@ -69,7 +68,7 @@ export function pushDispatch(db: Firestore,
     const unavailable = {...failed, reason: "no-device"} as const;
     if (!recipient) return unavailable;
     const user = (await db.doc("users/" + recipient).get()).data();
-    const caregiver = delivery !== undefined;
+    const caregiver = delivery?.kind === "reminder" || delivery?.kind === "result";
     if (!caregiver && user?.posyandu_id === currentArea() && user.role === "cadre" &&
         user.account_status === "pending_activation") return unavailable;
     if (!user || user.posyandu_id !== currentArea() || user.account_status !== "active" ||
@@ -77,7 +76,7 @@ export function pushDispatch(db: Firestore,
         (caregiver ? !["family", "neighbor"].includes(user.role) : user.role !== "cadre") ||
         (user.role === "neighbor" && user.verification_status !== "verified")) return failed;
     // Dispatch is transport-only. The queue owns deduplication and retries.
-    const tag = delivery?.kind === "result" ? id : delivery?.kind ?? "follow-up";
+    const tag = delivery?.kind === "result" || delivery?.kind === "check" ? id : delivery?.kind ?? "follow-up";
     const ttl = Math.min(30 * 60 * 1000, delivery?.remaining ?? Infinity);
     const devices = await db.collection("push_devices").where("uid", "==", recipient).limit(10).get();
     if (devices.empty) return unavailable;

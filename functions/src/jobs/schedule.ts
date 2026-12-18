@@ -2,7 +2,7 @@ import { Firestore } from "firebase-admin/firestore";
 import { morningReminders, runMissedCheckSweep } from "../engines/missedCheckEngine";
 import { Dispatch, localDispatch, retrySweep } from "../engines/fcmRetryEngine";
 import { jakartaDateKey } from "../engines/sevenDaySummary";
-import { deliverCaregiver } from "../engines/caregiverPush";
+import { deliverNotifications } from "../engines/caregiverPush";
 
 export const schedules = {
   morning: "30 8 * * *",
@@ -29,7 +29,7 @@ export async function runJob(db: Firestore, name: Job, now: Date, dispatch: Disp
     case "sweep": await runMissedCheckSweep(db, day); break;
     case "retry":
       await retrySweep(db, dispatch, clock);
-      await deliverCaregiver(db, dispatch, clock);
+      await deliverNotifications(db, dispatch, clock);
       break;
   }
 }

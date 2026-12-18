@@ -2,7 +2,7 @@ import {registerCadre, registerClinic, inviteCadre, setManagedAccess} from "./en
 import {getFirestore} from "firebase-admin/firestore";
 import {getApp} from "firebase-admin/app";
 import {project} from "./runtime";
-import {deliverCaregiver} from "../engines/caregiverPush";
+import {deliverNotifications} from "../engines/caregiverPush";
 import type {Dispatch} from "../engines/fcmRetryEngine";
 import {getSession, registerCaregiver, activateMyAccount, linkFamily, saveElder, member} from "../callables/access";
 import {submitDailyCheck} from "../callables/checks";
@@ -54,14 +54,14 @@ operations.set("getSession", {async run(req) {
 
 // Start delivery only after a successful commit. An FCM outage must not
 // turn a saved action into an API error. The clock recovers pending work.
-export function withCaregiverPush(dispatch: Dispatch) {
+export function withCarePush(dispatch: Dispatch) {
   const result = new Map(operations);
-  for (const name of ["resolveMissedAlert", "followUpComplaint", "resolveComplaint"]) {
+  for (const name of ["submitDailyCheck", "resolveMissedAlert", "followUpComplaint", "resolveComplaint"]) {
     const action = operations.get(name)!;
     result.set(name, {async run(req) {
       const saved = await action.run(req);
-      void deliverCaregiver(getFirestore(), dispatch).catch(() => {
-        console.error("Caregiver notification deferred to scheduled retry");
+      void deliverNotifications(getFirestore(), dispatch).catch(() => {
+        console.error("Care notification deferred to scheduled retry");
       });
       return saved;
     }});
@@ -70,4 +70,4 @@ export function withCaregiverPush(dispatch: Dispatch) {
 }
 
 export const routes = getApp().options.projectId === project ?
-  withCaregiverPush(pushDispatch(getFirestore())) : operations;
+  withCarePush(pushDispatch(getFirestore())) : operations;

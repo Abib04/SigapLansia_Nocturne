@@ -5,6 +5,7 @@ import {isVps} from "../vps/runtime";
 import {claimPush, Dispatch, finishPush, Result} from "./fcmRetryEngine";
 
 const messages = {
+  check: "A Caregiver submitted a Daily Check. Open SigapLansia.",
   reminder: "A daily check is due. Open SigapLansia.",
   completed: "Your Kader has completed a follow-up.",
   escalated: "Your Kader has opened a report after a follow-up. Open SigapLansia.",
@@ -44,7 +45,7 @@ export async function queueReminder(db: Firestore, uid: string, day: string, eld
 
 // The source update and its outbox entries commit together. No network
 // delivery in a transaction (Firestore can re-run transaction callbacks).
-export function queueOutcome(db: Firestore, tx: Transaction, kind: Exclude<Kind,"reminder">,
+export function queueOutcome(db: Firestore, tx: Transaction, kind: Exclude<Kind,"reminder" | "check">,
   sourceId: string, elderId: string, elder: DocumentData) {
   if (!isVps()) return;
   const recipients = new Set([elder.assigned_caregiver_uid, elder.assigned_volunteer_uid]);
@@ -55,12 +56,29 @@ export function queueOutcome(db: Firestore, tx: Transaction, kind: Exclude<Kind,
   }
 }
 
+// One receipt per newly committed senior/day, regardless of network replays.
+// A hashed tag keeps both the senior and account IDs out of the FCM payload.
+export function queueDailyCheck(db: Firestore, tx: Transaction, elderId: string, day: string, uid: unknown) {
+  if (!isVps() || typeof uid !== "string" || !uid) return;
+  const key = createHash("sha256").update(JSON.stringify([currentArea(), elderId, day])).digest("hex");
+  const midnight = Date.parse(day + "T00:00:00+07:00") + 86400000;
+  tx.create(db.doc("notifications/check_" + key), {...pending("check", uid, [elderId], midnight), date_key: day});
+}
+
 async function stillEligible(db: Firestore, tx: Transaction, item: Notification) {
   const uid = item.recipient;
   const user = (await tx.get(db.collection("users").doc(uid))).data();
   if (!user || user.posyandu_id !== currentArea() || user.account_status !== "active" ||
-      !(user.consent_accepted_at instanceof Timestamp) ||
-      !(user.role === "family" || (user.role === "neighbor" && user.verification_status === "verified"))) return false;
+      !(user.consent_accepted_at instanceof Timestamp)) return false;
+  if (item.kind === "check") {
+    if (user.role !== "cadre" || item.elder_ids.length !== 1 || !item.date_key) return false;
+    const id = item.elder_ids[0];
+    const [senior, check] = await tx.getAll(db.doc("elders/" + id), db.doc("daily_checks/" + id + "_" + item.date_key));
+    return senior.get("active") === true && senior.get("posyandu_id") === currentArea() &&
+      senior.get("assigned_cadre_uid") === uid && check.get("posyandu_id") === currentArea() &&
+      check.get("elder_id") === id && check.get("date_key") === item.date_key;
+  }
+  if (!(user.role === "family" || (user.role === "neighbor" && user.verification_status === "verified"))) return false;
   const link = user.role === "family" ? "assigned_caregiver_uid" : "assigned_volunteer_uid";
   for (const id of item.elder_ids) {
     const senior = (await tx.get(db.collection("elders").doc(id))).data();
@@ -75,7 +93,7 @@ async function stillEligible(db: Firestore, tx: Transaction, item: Notification)
 
 // A phone may register after the first attempt. Preserve the original
 // expiry and attempt count. All eligibility checks run again at dispatch.
-export async function resumeCaregiver(db: Firestore, tx: Transaction, uid: string) {
+export async function resumeNotifications(db: Firestore, tx: Transaction, uid: string) {
   const waiting = await tx.get(db.collection("notifications").where("waiting_uid", "==", uid));
   for (const doc of waiting.docs) {
     const item = doc.data();
@@ -89,7 +107,7 @@ export async function resumeCaregiver(db: Firestore, tx: Transaction, uid: strin
 
 // Single-field queue indexes keep the sweep scoped and exclude history.
 // The lease protects concurrent sweeps and lets the scheduler recover after a crash.
-export async function deliverCaregiver(db: Firestore, dispatch: Dispatch, clock = Date.now) {
+export async function deliverNotifications(db: Firestore, dispatch: Dispatch, clock = Date.now) {
   if (!isVps()) return;
   const queue = await db.collection("notifications").where("queue_area", "==", currentArea()).get();
   for (const {ref} of queue.docs) {
@@ -118,7 +136,7 @@ export async function deliverCaregiver(db: Firestore, dispatch: Dispatch, clock 
       const remaining = expiry - clock();
       if (remaining > 0) {
         result = await dispatch(ref.id, item.recipient, messages[item.kind],
-          {kind: item.kind === "reminder" ? "reminder" : "result", remaining});
+          {kind: item.kind === "check" || item.kind === "reminder" ? item.kind : "result", remaining});
       }
     } catch {
       result = {accepted: false, transient: true};

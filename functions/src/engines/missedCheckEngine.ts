@@ -3,7 +3,7 @@ import { currentArea, demoProject } from "../domain";
 import { isVps, requireBackend } from "../vps/runtime";
 import { Dispatch } from "./fcmRetryEngine";
 import { jakartaDateKey } from "./sevenDaySummary";
-import { deliverCaregiver, queueReminder } from "./caregiverPush";
+import { deliverNotifications, queueReminder } from "./caregiverPush";
 
 export function demoMode() {
   return !isVps() && process.env.FUNCTIONS_EMULATOR === "true" && process.env.GCLOUD_PROJECT === demoProject &&
@@ -65,7 +65,7 @@ export async function morningReminders(db: Firestore, dispatch: Dispatch, day = 
     if (isVps()) await queueReminder(db, uid, day, ids);
     else await dispatch(`reminder_${uid}_${day}`, uid, "A daily check is due. Open SigapLansia.");
   }
-  if (isVps()) await deliverCaregiver(db, dispatch, clock);
+  if (isVps()) await deliverNotifications(db, dispatch, clock);
 }
 
 export async function readQueue(db: Firestore, tx: Transaction, ids: Set<string>) {

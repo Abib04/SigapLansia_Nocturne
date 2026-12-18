@@ -7,7 +7,7 @@ const {getFirestore, Timestamp} = require('firebase-admin/firestore');
 const {getAuth} = require('firebase-admin/auth');
 const {requireDemo, inArea} = require('../lib/domain');
 const {apiServer, webOrigins} = require('../lib/vps/http');
-const {routes, withCaregiverPush} = require('../lib/vps/routes');
+const {routes, withCarePush} = require('../lib/vps/routes');
 const {provision} = require('../lib/vps/provision');
 const {pushDispatch} = require('../lib/vps/push');
 const {runJob} = require('../lib/jobs/schedule');
@@ -418,6 +418,73 @@ async function notificationFixture(index, {device = true} = {}) {
   return {owner, elder_id, carer, uid, site, token, enroll, day, job, rows, reminder};
 }
 
+test('Daily Check notifies only the assigned Kader once after commit, even with simultaneous retries', async () => {
+  const {owner, carer, site, elder_id, day, job} = await notificationFixture(9);
+  const token = 'synthetic-kader-receipt-device-0009';
+  await call(owner, 'updatePushDevice', {enabled:true, token});
+  const uid = (await call(owner,'getSession')).profile.uid;
+  const messages = [];
+  const dispatch = pushDispatch(db, async message => {
+    const saved = await db.doc('daily_checks/'+elder_id+'_'+day).get();
+    messages.push({message, saved:saved.exists});
+    return 'ok';
+  });
+  const action = withCarePush(dispatch).get('submitDailyCheck');
+  const decoded = await getAuth().verifyIdToken(carer);
+  const data = {elder_id, date_key:day, submission_id:'check_receipt',
+    medication_taken:true, nutrition_status:'ate_well', daily_condition:'normal'};
+  const submit = input => inArea(site, () => action.run({auth:{uid:decoded.uid,token:decoded},data:input}));
+  const rows = async () => (await db.collection('notifications').where('recipient','==',uid).get()).docs;
+  await assert.rejects(submit({...data,date_key:'2000-01-01'}));
+  assert.equal((await rows()).length,0);
+  await Promise.all([submit(data), submit(data)]);
+  assert.equal((await submit({...data,submission_id:'another_check'})).duplicate,true);
+  for (let i=0; i<80 && (await rows())[0]?.get('push_status') !== 'accepted'; i++) {
+    await new Promise(resolve => setTimeout(resolve,50));
+  }
+  const receipts = await rows();
+  assert.equal(receipts.length,1);
+  assert.equal(receipts[0].get('push_status'),'accepted','immediate send');
+  assert.equal(receipts[0].get('push_attempts'),1);
+  await job('retry','21:00',dispatch);
+  assert.equal(messages.length,1);
+  const [{message,saved}] = messages;
+  assert.equal(saved,true);
+  assert.equal(message.token,token);
+  assert.equal(message.android.priority,'high');
+  assert.equal(message.android.notification.channelId,'sigaplansia_care');
+  assert.match(message.android.notification.tag,/^check_[a-f0-9]{64}$/);
+  assert.equal(message.notification.body,'A Caregiver submitted a Daily Check. Open SigapLansia.');
+  assert.ok(!JSON.stringify(message).includes(elder_id));
+  assert.equal(message.data,undefined);
+  const session = await call(owner,'getSession');
+  assert.equal(session.elders[0].assigned_to_me,true);
+  assert.equal(session.elders[0].history.length,1);
+  assert.equal((await call(carer,'getSession')).elders[0].assigned_to_me,undefined);
+});
+
+test('Daily Check waits for a Kader device and cancels a retry on reassignment', async () => {
+  const {owner, carer, elder_id, day, job} = await notificationFixture(0);
+  const uid = (await call(owner,'getSession')).profile.uid;
+  await call(carer,'submitDailyCheck',{elder_id,date_key:day,submission_id:'check_waiting',
+    medication_taken:false,nutrition_status:'ate_well',daily_condition:'normal'});
+  const [receipt] = (await db.collection('notifications').where('recipient','==',uid).get()).docs;
+  let calls = 0;
+  const dispatch = pushDispatch(db, async () => { calls++; throw new Error('temporary outage'); });
+  await job('retry','10:00',dispatch);
+  assert.equal((await receipt.ref.get()).get('last_push_error'),'no-device');
+  assert.equal(calls,0);
+  await call(owner,'updatePushDevice',{enabled:true,token:'synthetic-kader-receipt-device-0000'});
+  assert.equal((await receipt.ref.get()).get('push_status'),'pending');
+  await job('retry','10:05',dispatch);
+  assert.equal(calls,1);
+  await db.doc('elders/'+elder_id).update({assigned_cadre_uid:'anotherKader'});
+  await job('retry','10:10',dispatch);
+  assert.equal((await receipt.ref.get()).get('push_status'),'cancelled');
+  assert.equal((await call(owner,'getSession')).elders[0].assigned_to_me,false);
+  assert.equal(calls,1);
+});
+
 test('08:30 WIB retries a failed send once, including concurrent workers and a replayed morning job', async () => {
   const {job, reminder, token, carer, rows} = await notificationFixture(1);
   const attempts = [];
@@ -473,7 +540,7 @@ test('unreachable stays open, one final result goes only to the assigned Caregiv
   await call(owner,'resolveMissedAlert',{...log,submission_id:'attempt01',outcome:'unreachable'});
   assert.equal((await rows()).length,0);
   const data = {...log,submission_id:'attempt02',outcome:'resolved_safe'};
-  const action = withCaregiverPush(dispatch).get('resolveMissedAlert');
+  const action = withCarePush(dispatch).get('resolveMissedAlert');
   const decoded = await getAuth().verifyIdToken(owner);
   const req = {auth:{uid:decoded.uid,token:decoded},data};
   await inArea(site, () => action.run(req));

@@ -3,6 +3,7 @@ import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { currentArea } from "../domain";
 import { answers, jakartaDateKey, projectCheck, readHistories, summary } from "../engines/sevenDaySummary";
 import { isVps } from "../vps/runtime";
+import { queueDailyCheck } from "../engines/caregiverPush";
 import { areaElder, documentId, member, Request } from "./access";
 
 export const submitDailyCheck = onCall(async (request: Request) => {
@@ -34,6 +35,7 @@ export const submitDailyCheck = onCall(async (request: Request) => {
     // The VPS has no Firestore trigger. Commit the projection and check together.
     if (isVps()) {
       const history = (await readHistories(db, tx, [id], day)).get(id) ?? [];
+      queueDailyCheck(db, tx, id, day, elder.get("assigned_cadre_uid"));
       tx.update(elder.ref, {last_check_date_key: day, last_check_flag: fields.flag_level});
       tx.set(elder.ref.collection("emergency_cards").doc("current"), {
         seven_day_summary: summary(day, [{date_key: day, flag_level: fields.flag_level}, ...history]),

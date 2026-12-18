@@ -37,7 +37,7 @@ export function finishPush(attempt: number, result: Result, now: number, expiry:
 }
 
 export type Dispatch = (id: string, recipient: string, message: string,
-  delivery?: {kind: "reminder" | "result"; remaining: number}) => Promise<Result>;
+  delivery?: {kind: "reminder" | "result" | "check"; remaining: number}) => Promise<Result>;
 
 export function localDispatch(db: Firestore): Dispatch {
   return async (id, recipient, message) => {
