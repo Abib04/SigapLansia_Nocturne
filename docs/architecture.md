@@ -1,7 +1,7 @@
 # System Architecture & Technical Blueprint — SigapLansia (Final V1)
 
 - **Status (12 December 2026):** Target contract for [F1–F8](prd.md), not deployed infrastructure. The [local Android baseline](../app/README.md) uses Riverpod, a synthetic account picker and local preferences. See [delivery evidence](DEVELOPMENT_LOG.md) before claiming a feature works.
-- **Deployment decision, 15 December 2026** · Flutter, Firebase Auth, Firestore on Spark, a TypeScript API and WIB scheduler on Ubuntu, and optional FCM for Android. The original Cloud Functions and Cloud Scheduler proposal is retained in the emulator implementation. See the [VPS runbook](VPS.md) for the active deployment plan and [log](DEVELOPMENT_LOG.md) for evidence.
+- **Deployment profiles, 16 December 2026** · The earlier pilot profiles and fictional numbers were removed. Firebase currently uses Spark. The cloud registration build uses the same TypeScript API, WIB scheduler and Firebase services with distinct Posyandu memberships. Sending actual SMS requires the Blaze plan. The emulator retains Cloud Functions. See the [VPS runbook](VPS.md) and [log](DEVELOPMENT_LOG.md) for rollout status.
 - **Targets:** Android Release APK (Primary Live Demo via physical handset + USB `scrcpy`) & Flutter Web on Firebase Hosting (planned fallback)
 - **Timezone Authority:** `Asia/Jakarta` (WIB, UTC+7) enforced server-side for all `date_key` and `EOD_WIB` calculations
 - **Synchronized With:** `docs/prd.md`, `docs/design_system.md`, `docs/judging_checklist.md`, and `docs/agents.md`
@@ -46,18 +46,39 @@
 | --- | --- | --- | --- |
 | Caregiver · family | `family` | Caregiver home (07) | Active family link. May maintain family-reported fields only. |
 | Caregiver · neighbor | `neighbor` | Verification (22), invitations (23) or Caregiver home (24) | Verified and accepted links only; up to three active elders. Card is read-only. |
-| Kader / Posyandu | `cadre` | Cadre overview (25) | Own Posyandu only. Registers elders and Caregivers; no Daily Check or health edits. |
-| Puskesmas (simulation) | `nurse_simulated` | Assigned referrals (39) | Only assigned referrals and their permitted snapshots. May reply, never resolve. |
+| Kader / Posyandu | `cadre` | Cadre overview (25) | Own Posyandu only. Registers seniors, Caregivers and one Puskesmas contact. Manages member access. No Daily Check or health edits. |
+| Puskesmas | `puskesmas` in regular cloud accounts, `nurse_simulated` for pilot fixtures | Assigned referrals (39) | Only assigned referrals and their permitted snapshots. May reply, never resolve. |
 
-Four permission claims serve **three product roles**. The current local enum names
+Four role values per environment serve **three product roles**. The current local enum names
 `caregiver`, `volunteer`, `cadre` and `nurse` map to these rows in order. Do not
 expose an account picker or allow the client to set a claim in the target app.
 
-1. Authorized operators provision cadre and simulation accounts outside the app. A signed-in area cadre calls `registerCaregiver` for family or neighbor only. Normalize the synthetic phone number to E.164. On a duplicate, route to an authorized link review; never overwrite another profile or reveal a different area's identity.
+1. On the regular cloud build, only a Kader can sign up. The server requires a recent verified phone session and personal consent. A Kader creates a new empty Posyandu or joins by invitation. The Kader registers a family member or neighbor via `registerCaregiver` and one designated Puskesmas contact via `registerClinic`. Normalize phones to E.164. Reject duplicate identities without revealing another site's records. Pilot identities remain operator-provisioned.
 2. The trusted service binds the Auth UID to a matching profile and custom claim. Auth and Firestore do not share a transaction: use retry-safe provisioning, leave incomplete accounts blocked and reconcile before enabling activation. A new Auth session alone grants no access.
-3. A returning user must still pass session, profile, claim, consent and assignment checks. A first login uses a configured `+62` test number, confirms the profile and explicitly calls `activateMyAccount`. A missing profile opens account help; a mismatch must never default to `family`.
+3. A returning user must still pass session, profile, claim, consent and assignment checks. A Caregiver or Puskesmas contact verifies their registered `+62` number, confirms their profile and calls `activateMyAccount`. A missing profile opens account help. A mismatch must never default to `family`.
 4. Route by verified claim, never by a URL parameter. Reject direct links outside the account's scope. Without links show the empty state, not a global list. Refresh claims after valid changes. Stop listeners, drop private views and partition or clear pending writes and cached cards by UID on logout, link removal or account change.
 5. Use the [screen map](design_system.md) for route IDs. The exported Stitch HTML links are not a routing table.
+
+### 1.2 Cloud registration and Posyandu boundaries
+
+- [Enrollment](../functions/src/vps/enrollment.ts) creates a unique `posyandus/{id}`
+  with name, locality and owner UID. A matching name grants no access. Membership
+  is limited to one Posyandu per phone. The server sets `role` and `posyandu_id`
+  custom claims. The app refreshes the ID token before loading the profile.
+- The owner can issue a one-time invitation for one phone. Only a hash of
+  the number and invitation code identifies the invitation document. A
+  transaction checks phone, expiry (24 hours), creator and prior use.
+- [HTTP verification](../functions/src/vps/http.ts) binds the verified
+  Posyandu claim to the asynchronous request. Every authorized read or write
+  checks the profile against that context. The scheduler runs in each
+  Posyandu separately. Older pilot tokens without site claims cannot open a new site. The old pilot profiles have been removed.
+- `setManagedAccess` pauses or restores a Caregiver or the site's Puskesmas
+  contact. Restoring an unconfirmed profile keeps it pending. Paused users
+  cannot refresh or submit changes. Offline caches can persist until the
+  next connection. The designated contact must consent before referral.
+- Keep [the VPS rules](../deploy/firestore.vps.rules) closed for all clients.
+  The earlier single-area rules, test fixtures and simulated referral examples
+  below describe the emulator or pilot. Public enrolment is not enabled there.
 
 ## 2. Adaptive SDK & Dependency Strategy (`pubspec.yaml` Blueprint)
 
@@ -181,10 +202,12 @@ SigapLansia_Nocturne/
 | :--- | :--- | :---: | :--- |
 | `elder_id` | `string` | Yes | Document ID (e.g., `eld_001`) |
 | `full_name` | `string` | Yes | Synthetic elder full name |
-| `age` | `int` | Yes | Age in years |
+| `age` | `int` | Yes | Completed years at registration or last edit. For date-based records the API recalculates the age on the WIB calendar when serving a session or making a referral. |
+| `has_birth_date` | `bool` | No | If set, `elders/{elderId}/registration/private` holds `birth_date` in YYYY-MM-DD format. Only the authorized Kader receives this field through the API. The offline card excludes the date. |
 | `gender` | `string` | Yes | `'female' \| 'male'` |
 | `address` | `string` | Yes | Synthetic street/RT/RW in Kelurahan Gedongkiwo |
-| `lat_lng` | `geopoint` | Yes | Synthetic coordinate in Gedongkiwo, Mantrijeron, Yogyakarta |
+| `lat_lng` | `geopoint` | No | Retained for existing pins. Address or location changes in build 12 invalidate the old pin. |
+| `location` | `string` | For entries without a pin | Locality for a Google Maps search together with the street address. |
 | `posyandu_id` | `string` | Yes | `'posyandu_melati_gedongkiwo'` |
 | `active` | `bool` | Yes | `true` = included in 16:00 WIB sweep |
 | `lives_alone` | `bool` | Yes | `true` = triggers **`P1`** alert priority |

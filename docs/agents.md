@@ -2,7 +2,7 @@
 
 Read this file, [PRD](prd.md), [architecture](architecture.md), [design system](design_system.md) and [judging checklist](judging_checklist.md) in full before changing the project. Review the [daily log](DEVELOPMENT_LOG.md) for unfinished work and the [README](../README.md) for the runnable baseline. These documents describe V1 targets unless explicitly marked as verified.
 
-**Product decision · 12 December 2026:** Three roles: Caregiver (family or verified neighbor), Kader / Posyandu and simulated Puskesmas. Keep four technical claims for authorization. No public registration or role selection. The cadre registers and links Caregivers; only the user can confirm a profile and consent. Operators bootstrap cadre and simulation accounts. Treat Stitch layouts as references, never as executable permissions or routes.
+**Product decision · 16 December 2026** — The cloud client has three roles. A Kader can register a new, empty Posyandu or join by phone-bound invitation. The Kader manages Caregivers (family or verified neighbor) and the designated Puskesmas contact. Both sign in by registered phone and confirm their own details and consent. Assign roles and Posyandu membership on the server. Keep simulated accounts and quick-fill confined to local test builds. The previous four-account pilot was retired at the owner's request. Treat Stitch layouts as visual references.
 
 ---
 

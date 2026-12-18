@@ -1,5 +1,260 @@
 # SigapLansia on Ubuntu 24.04
 
+## Phone registration build
+
+The website offers [Android build 12](https://sigaplansia.my.id/SigapLansia-1.0.0-12-arm64.apk) for the [Traccar team trial](#traccar-cloud-and-firebase-custom-authentication).
+The [build 10](https://sigaplansia.my.id/SigapLansia-1.0.0-10-stitch-arm64.apk) and [build 8](https://sigaplansia.my.id/SigapLansia-1.0.0-8-verify-arm64.apk) downloads are archived. Update before requesting a new SMS.
+The original [Android build 6](https://sigaplansia.my.id/SigapLansia-1.0.0-6-arm64.apk) remains available. On 16 December the team removed the four
+pilot identities, four fictional sign-in entries and all pilot records.
+Use a fresh Posyandu. The older test entries no longer work. For Firebase to send SMS directly to a real Indonesian mobile number on build 6, the Firebase project
+must have Phone Auth enabled, Indonesia allowed and [Blaze billing](https://firebase.google.com/docs/auth/limits)
+active. Sending SMS can incur charges. The Azure API verifies the Firebase
+session and manages memberships. Build 6 uses Firebase as its SMS provider.
+For the sign-in flow used by builds 8 and 10, see [Message Central VerifyNow](#message-central-verifynow).
+
+### Three-person trial on Spark · 17 December
+
+Three new Indonesian fictional phone entries are configured for the private
+trial. They do not create users or assign permissions. Install build 6 over build 5 and use
+the existing **Send SMS code** button. For these entries Firebase sends no
+message. Use the matching six-digit test code under Firebase Authentication
+→ Sign-in method → Phone → Phone numbers for testing. Keep codes private
+and rotate them after the trial. Never use personal numbers as test entries.
+Follow the [three-person trial](uat_report.md#first-team-trial-after-the-reset).
+Real SMS delivery is a separate test.
+
+1. Run the local tests below and build the VPS package with `node deploy/pack.cjs`.
+   Keep direct Firestore client access closed with `deploy/firestore.vps.rules`.
+2. Before rollout, review the server changes, phone enrolment policy, SMS
+   budget and abuse controls. Configure and verify the signing certificate
+   fingerprints for the intended Android release. Keep credentials off Git.
+3. Deploy the matching API before distributing a client. It must include
+   `registerCadre`, `inviteCadre`, `registerClinic` and `setManagedAccess`.
+   The former pilot Posyandu cannot claim new phone numbers in this API version.
+4. Build the regular Android client from `app/` without `SIGAP_TEST_PHONES`.
+
+```powershell
+flutter build apk --release --target-platform android-arm64 -t lib/main_cloud.dart --dart-define=SIGAP_API_ORIGIN=https://api.sigaplansia.my.id --dart-define=SIGAP_ENABLE_FCM=true
+```
+
+5. With a consenting user, verify receipt on a real +62 number outside the
+   Firebase test list. Enter the code on the device only. Create a fresh
+   Posyandu and confirm no existing seniors appear. Use synthetic records
+   to check caregiver consent, the Puskesmas referral boundary, an invited
+   Kader, sign-out, pause and restore. Check the next API request after a
+   pause. Devices offline may retain previously cached emergency information.
+
+The build 6 APK uses a development signing key. Release signing,
+real-phone verification, operational approval of new sites and a privacy
+review for handling personal data remain separate rollout decisions.
+
+## Traccar Cloud and Firebase custom authentication
+
+Build 12 uses the [Traccar Cloud API](https://www.traccar.org/http-sms-api/)
+to forward the destination and a six-digit OTP to the team phone. The server
+requests SIM 1 with the numeric field `"slot": 0` on every send. It never
+retries on SIM 2. Carrier charges can apply and recipients can see the SIM number.
+Use a trusted phone and consenting testers with fictional senior data. The
+phone needs internet, permission to send SMS and a working SIM in slot 1.
+Verify the originating number on a receiving phone before relying on this setup.
+Keep Local Service off. Do not expose a phone port to the internet.
+
+The [Azure API](../functions/src/vps/sms.ts) checks membership before delivery
+and again during verification. Approved Kader numbers can start a site.
+Family, neighbor and Puskesmas accounts registered by a participating Kader
+can request a code without a new server entry. Paused, unrelated and
+SMS-blocked accounts cannot request one. A valid OTP provides phone
+authentication. It grants no new access to senior records.
+
+Azure reserves the daily quota before contacting the gateway. The existing
+team limit is five attempts per WIB day, with three per number and a
+60-second resend interval. Timeouts count. Each challenge is bound to the
+provider and phone, expires within five minutes and allows five guesses.
+Firestore holds a keyed digest of the code. The server consumes the challenge
+before issuing a [Firebase custom token](https://firebase.google.com/docs/auth/flutter/custom-auth).
+Provider acceptance alone cannot sign a person in or prove delivery to a handset.
+No automatic retry or paid fallback runs.
+
+### Switch an existing VerifyNow pilot
+
+1. Build the VPS package and run the unit and isolated emulator tests below.
+   Keep the old API and website releases available. Place the two configuration
+   scripts from `deploy/` together in a directory writable only by root.
+2. From that directory on Azure, run `sudo python3 -I -B configure_traccar.py stage`
+   in a private interactive SSH session. Enter the fresh Cloud Service token
+   at the hidden prompt, then type `SIMPAN`. Never paste tokens in shell commands,
+   screenshots, source files or chat. The root-only `/etc/sigaplansia/traccar.json`
+   retains the approved phones, HMAC secret and quota. Staging sends no SMS.
+3. Build the development-signed team APK in `app/` with only the Traccar SMS flag.
+
+```powershell
+flutter build apk --release --target-platform android-arm64 --build-number=12 -t lib/main_cloud.dart --dart-define=SIGAP_API_ORIGIN=https://api.sigaplansia.my.id --dart-define=SIGAP_ENABLE_FCM=true --dart-define=SIGAP_TRACCAR_SMS=true
+```
+
+4. Confirm the APK signature, run the [website checks](../landing/README.md#release)
+   and verify both release manifests. Point the API symlink at the new release
+   and run `sudo python3 -I -B configure_traccar.py activate`. The script replaces
+   the provider drop-in and restarts the API. On failure it restores the previous
+   settings. Check the health endpoint and rejection of empty SMS requests.
+5. Publish the matching site and verify the downloaded APK. A signed-in user
+   can keep the existing UID. Builds 8 and 10 cannot submit new codes via Traccar
+   because their consent screen describes a different provider. For a device test,
+   request one code on an approved receiving phone, enter it there and verify
+   the correct dashboard. Never record the code. Avoid resending on a timeout.
+6. To restore VerifyNow, run `sudo python3 -I -B configure_traccar.py rollback`
+   from the same scripts directory and restore the matching website release.
+   Keep the original VerifyNow credential private for rollback. The API
+   accepts only one enabled provider at startup.
+
+## Message Central VerifyNow
+
+Android builds 8 and 10 use the [VerifyNow API](https://www.messagecentral.com/product/verify-now/api)
+and [Firebase custom authentication](https://firebase.google.com/docs/auth/flutter/custom-auth).
+The build 6 download and its Firebase Phone sign-in remain compatible.
+
+The phone list approves Kader enrollment. In an approved owner's Posyandu,
+an active Kader can register a family Caregiver, neighbor or Puskesmas
+contact. These members can request an SMS immediately while awaiting
+activation. Their Firebase identity, role, registering Kader and site must
+match. A Puskesmas contact must also be assigned to the site. Paused,
+blocked and unrelated accounts cannot use this path. The same checks run
+again during verification. Neighbor approval and senior assignment remain
+separate from SMS authentication.
+
+1. Run `sudo python3 -I /opt/sigaplansia/current/deploy/configure_messagecentral.py`
+   in a trusted SSH terminal on Azure. Enter the full Message Central authentication
+   token from Developer Guide → API Credentials, followed by one or more consenting
+   Indonesian mobile numbers separated by commas. Exclude all Firebase fictional
+   phone numbers. Type `AKTIF` to apply. All inputs are hidden.
+2. The installer writes a root-only `/etc/sigaplansia/messagecentral.json`
+   and a systemd drop-in under `sigaplansia.service.d/messagecentral.conf`.
+   It restarts the API, checks health and rejects an empty request without
+   submitting an SMS. A failed check restores the previous configuration.
+   Rerun it to change the team list or rotate a token. Empty inputs on
+   updates keep their previous values. Enable only one SMS provider at a time.
+3. Build the ARM64 client from `app/` without test phone defines.
+
+```powershell
+flutter build apk --release --target-platform android-arm64 --build-number=8 -t lib/main_cloud.dart --dart-define=SIGAP_API_ORIGIN=https://api.sigaplansia.my.id --dart-define=SIGAP_ENABLE_FCM=true --dart-define=SIGAP_MESSAGECENTRAL_SMS=true
+```
+
+4. Sign out of any existing test session. Choose **Register as a Kader** for a
+   new Posyandu or sign in with an existing registered number. Request one SMS,
+   then enter the latest six digits on the device only. Verify the correct role
+   and Posyandu after restarting the app. The dashboard test alone does not
+   exercise the Azure or Firebase portion of this flow.
+
+The API reserves at most five sends per WIB day and three per approved number
+with a 60-second cooldown. Timeouts also count. Message Central can charge
+for sent messages. There is no retry or provider fallback. The backend binds
+an opaque challenge to the provider's verification ID, checks the provider
+deadline (up to five minutes) and allows five attempts. Only an explicit
+completed verification of the same request can produce a Firebase token.
+Existing phone UIDs and membership checks still apply. No OTP is stored.
+
+To suspend this provider, remove only the Message Central drop-in from
+the service configuration, reload systemd and restart `sigaplansia.service`.
+Keep credentials outside releases and version control. Revoke an exposed
+token with Message Central. Avoid logging provider request URLs.
+
+## Web administration
+
+The [owner dashboard](https://sigaplansia.my.id/dashboard) has a dedicated
+web credential. It adds no app role. Use a trusted SSH session on Azure to
+run `sudo python3 -I /opt/sigaplansia/current/deploy/configure_admin.py`
+for initial setup or rotation. Enter a unique password privately twice and
+confirm with `AKTIF`. The script writes a salt and scrypt digest to a
+root-only systemd credential. It restarts the service, verifies login,
+reads the account list and logs out. Rotation ends existing admin sessions.
+No password, token, phone or OTP belongs in the repository or screenshots.
+
+Deploy the [site configuration](../landing/deploy/https.conf) with the
+dashboard bundles. The exact same-origin `/dashboard/api` route forwards
+to loopback. Require HTTPS, the matching origin and an admin-only session.
+One admin session lasts 30 minutes. Five login attempts per IP and 30
+overall are permitted over 15 minutes. The app's OTP budget is independent.
+
+The page lists registered profiles in live Posyandus, four phone suffix
+digits, registration times, last Firebase sign-in, consent activation and
+SMS eligibility. The counter shows daily request reservations in WIB.
+It does not represent remaining credit or delivery receipts. Updates use a
+version check and write an audit event in the same transaction. Admins can
+rename, pause, restore or block SMS for an account. Pausing the site owner
+also suspends managed SMS eligibility at that site. A Kader cannot reverse
+an administrator's pause. Restoring an account preserves any pending consent.
+Blocking SMS alone leaves existing app sessions active.
+
+## Opt-in Zenziva SMS trial · Android build 7
+
+**Local experiment only.** For judging, keep the standard build 6 flow
+with the designated Firebase test numbers from proposal Table 4.1.
+Do not enable the optional service during the V1 walkthrough.
+
+The regular Firebase Phone build above remains separate. The team build sends
+consented requests to `/v1/requestSms` and `/v1/verifySms` on the existing VPS.
+The server uses [Zenziva Console SMS OTP](https://zenziva.id/docs), then
+issues a [Firebase custom token](https://firebase.google.com/docs/auth/flutter/custom-auth)
+only after a successful check. This path does not invoke Firebase's SMS sender.
+Zenziva can charge for SMS. Check sender approval and OTP eligibility with
+Zenziva before paying for anything. The trial credit alone does not establish
+sender approval. Never use the regular SMS route for a verification code.
+
+1. Deploy the API package with the SMS feature disabled. Confirm the old
+   signed-in client works. Use a single server instance and the existing
+   Firebase Admin credential. No new role or public Firestore access is needed.
+2. In a trusted SSH terminal on the Azure host, run
+   `sudo /usr/bin/python3 -I /opt/sigaplansia/current/deploy/configure_sms.py`.
+   Type the Zenziva **User Key** and **API Key** only into the hidden prompts.
+   Enter consenting Indonesian team numbers separated by commas. Use
+   actual SIMs outside the Firebase fictional list. Never enter an OTP,
+   phone list or keys in chat, source control, command arguments or build flags.
+3. Confirm locally with `AKTIF`. The installer writes a root-only credential
+   and a scoped systemd drop-in. It restarts only SigapLansia and checks the
+   local health endpoint. This does not place a message with the carrier.
+   Check `https://api.sigaplansia.my.id/healthz` and the SMS route using an
+   empty JSON data object. Expect 400 when enabled and 404 when disabled.
+4. From `app/` build the private client. Keep the regular public APK separate.
+
+```powershell
+flutter build apk --release --target-platform android-arm64 --build-number=7 -t lib/main_cloud.dart --dart-define=SIGAP_API_ORIGIN=https://api.sigaplansia.my.id --dart-define=SIGAP_ENABLE_FCM=true --dart-define=SIGAP_ZENZIVA_SMS=true
+```
+
+5. Sign out of any fictional account. For a new owner, choose **Register
+   as a Kader**. Use an invitation to join an existing Posyandu. For a
+   Caregiver or Puskesmas number, first enroll it from the Kader dashboard.
+   Send one SMS and enter its six digits on the receiving device. Confirm
+   delivery, UID continuity, profile and access before expanding testing.
+   A successful provider submission does not prove delivery.
+
+The API sends a URL-encoded form by POST to the Console host's
+`/masking/api/sendOTP/` endpoint. The body contains `userkey`, `passkey`,
+`to` (local Indonesian format) and `message`, as shown in the
+[Zenziva SMS OTP Node.js example](https://zenziva.id/docs). Keys and codes
+stay out of the SMS URL. The separate operator check uses GET
+`/api/balance/`. Avoid sharing or logging that URL because its query
+contains the credentials. A successful balance check establishes account
+access only. It does not establish permission to send an OTP.
+
+Treat a submission as accepted only with success status, a message ID
+and a matching destination if supplied. Check the provider's transaction
+history before retrying any ambiguous submission. The app receives a
+generic failure, while the operator's test tool distinguishes explicit key
+errors from permission, sender, rate and balance issues without printing
+provider data. Firebase receives the verified phone.
+Firestore retains one keyed record per approved number and a daily counter
+under `sms_gate`. Challenge digests expire after five minutes and are removed
+on use or the fifth wrong attempt. Resending replaces the previous challenge.
+Allow 60 seconds between attempts. The installer caps requests at three per
+number and five total per WIB day. Rejected or ambiguous submissions also
+count. No automatic retries or switching to paid Firebase SMS.
+
+To disable this trial, move the `zenziva.conf` drop-in from
+`/etc/systemd/system/sigaplansia.service.d/` to a root-only backup outside
+that directory, reload systemd and restart only `sigaplansia.service`.
+Custom sign-ins then lose API access. Keep the server credential outside
+releases and rotate it through Zenziva if exposed. Changing the HMAC
+secret invalidates outstanding challenges and existing SMS proofs.
+
 ## Architecture and limits
 
 Flutter signs in with Firebase Phone Auth and sends a Firebase ID token to
@@ -18,9 +273,37 @@ commit in one transaction. Existing dashboards refresh on a timer and on
 demand. Revision checks avoid reloading the entire history on unchanged
 polls. Manual refresh always fetches the full authorized session.
 
-The pilot uses synthetic data only. Keep Firebase on Spark and configure
-fictional numbers in Firebase Authentication. The VPS does not provide a
-real SMS or WhatsApp OTP service. No Cloud Functions or Cloud Scheduler
+### Caregiver notifications
+
+On the VPS, the 08:30 WIB job groups outstanding checks by Caregiver.
+One `notifications/reminder_<uid>_<date>` record drives both the in-app
+reminder and the independent push status. Old records without a queue marker
+are never replayed. The in-app reminder clears when the relevant checks are
+complete. Before a retry the worker checks for a Daily Check or missed alert,
+and stops reminder delivery at 16:00 WIB.
+
+The Kader's final missed-check action and each report update or closure
+create delivery records in the same transaction as the action. An unanswered
+contact attempt leaves the alert open. The API starts a delivery attempt
+after commit. A replay of the same action creates no additional records.
+Results expire after 24 hours. The worker rechecks Posyandu, active status,
+consent and current assignment. Neighbors must also be verified. Only
+generic text reaches the lock screen. Names, observations and symptoms stay
+out of the payload.
+
+The five-minute worker reads `queue_area` and claims a two-minute lease per
+record. Transient failures use backoff and a maximum of three attempts
+including the first. When no valid token remains, device registration can
+resume an unexpired delivery via `waiting_uid` without resetting its budget.
+Both fields use single-field Firestore indexes. Acceptance means at least one
+FCM request succeeded. A crash after FCM acceptance but before saving the
+receipt can still lead to a repeat. Stable Android notification tags limit
+duplicate tray entries. Build 6 handles foreground events with its existing
+generic prompt and dashboard refresh.
+
+Use synthetic senior records. Firebase Spark does not support actual
+verification SMS. The API relies on Firebase to verify phone numbers.
+No Cloud Functions or Cloud Scheduler
 deployment is needed. Firestore still has usage quotas. Real push delivery
 needs Firebase Cloud Messaging, a registered Android device and permission.
 
@@ -126,53 +409,16 @@ sudo systemctl daemon-reload
 ```
 
 After placing the protected configuration files above, check both units with
-`systemd-analyze verify`. For a new deployment, provision the selected
-pilot profiles before starting the API. Ensure that only one instance owns
+`systemd-analyze verify`. Start the API with an empty database. Ensure that only one instance owns
 the scheduled jobs.
-
-### Provision synthetic accounts
-
-Configure one or more distinct fictional phone numbers under Firebase
-Authentication first. Supply only these numbers in E.164 format in
-`pilot.env`. The allowed range is `+1 650 555 0100` through `+1 650 555 0199`.
-Keep the six-digit codes in Firebase and with the tester. Each slot needs
-its own identity. A single family number is enough to test a Daily Check.
-
-| Variable | Synthetic account | Access after profile confirmation |
-| --- | --- | --- |
-| `SIGAP_FAMILY_PHONE` | Ratna | One family assignment |
-| `SIGAP_KADER_PHONE` | Dewi | Kader dashboard and follow-up |
-| `SIGAP_NEIGHBOR_PHONE` | Bima | Wait for verification, invitation and acceptance |
-| `SIGAP_PUSKESMAS_PHONE` | Budi | Simulated referral inbox |
-
-The oneshot service creates pending profiles and two synthetic seniors.
-Additional slots can be added later. Conflicting identities are rejected.
-Reruns do not reset consent, daily checks or complaints. The VPS has no
-reset, manual sweep or role assignment endpoints. Reopen the session after
-provisioning so the client refreshes its claims.
 
 ### Four-account Android pilot
 
-The team's private test APK uses these four reserved numbers. The public
-family APK has its original one-number allowlist. The operator manages
-the codes under Firebase Authentication → Sign-in method → Phone →
-Phone numbers for testing. Never add the codes to the app, repo or logs.
-Expanding **Demo phone numbers** fills one number. Firebase still verifies
-its code. The server checks the role, area, consent and links on each request.
-
-| Fictional phone | Profile | First use |
-| --- | --- | --- |
-| +16505550101 | Ratna, family | Confirm the profile and consent. Siti is linked. |
-| +16505550102 | Bima, neighbor | Confirm and wait for verification. Accept Lastri's invitation before checking in. |
-| +16505550103 | Dewi, Kader | Confirm and allow notifications. Review the two seniors and verify and invite Bima. |
-| +16505550104 | Budi, Puskesmas simulation | Confirm and open a referral sent by the Kader. The inbox starts empty. |
-
-Additional +62 records in the Kader form are outside this APK's sign-in
-allowlist. Use the isolated emulator for extended registration scenarios.
-Use fictional data throughout. Never call or message test contacts.
+Retired on 16 December. The separate bootstrap script is historical.
+Do not run the pilot service when starting a fresh Posyandu. Do not add
+old test numbers back to the project. Only start the main API service.
 
 ```bash
-sudo systemctl start sigaplansia-pilot.service
 sudo systemctl enable sigaplansia.service
 sudo systemctl restart sigaplansia.service
 curl --fail http://127.0.0.1:8787/healthz
@@ -188,15 +434,14 @@ only. Use the application to test a consented session and role permissions.
 ## Build the client
 
 Use the local FlutterFire setup in the project README. From `app/`, enter
-the bare HTTPS API origin without any path, plus the same configured
-test number or comma-separated list. Enter no OTP in the terminal.
+the bare HTTPS API origin without any path. Omit `SIGAP_TEST_PHONES`.
+Never enter an OTP in the terminal.
 
 ```powershell
 $api = Read-Host 'HTTPS API origin'
-$phones = Read-Host 'Fictional E.164 numbers separated by commas'
-if (-not $api.StartsWith('https://') -or -not $phones.Trim()) { throw 'Check API origin and test numbers' }
-flutter build apk --release --target-platform android-arm64 -t lib/main_cloud.dart "--dart-define=SIGAP_API_ORIGIN=$api" "--dart-define=SIGAP_TEST_PHONES=$phones" --dart-define=SIGAP_ENABLE_FCM=true
-flutter build web --release -t lib/main_cloud.dart "--dart-define=SIGAP_API_ORIGIN=$api" "--dart-define=SIGAP_TEST_PHONES=$phones"
+if (-not $api.StartsWith('https://')) { throw 'Check API origin' }
+flutter build apk --release --target-platform android-arm64 -t lib/main_cloud.dart "--dart-define=SIGAP_API_ORIGIN=$api" --dart-define=SIGAP_ENABLE_FCM=true
+flutter build web --release -t lib/main_cloud.dart "--dart-define=SIGAP_API_ORIGIN=$api"
 ```
 
 The Android cloud target reads the public Android client fields from
@@ -211,8 +456,14 @@ FCM acceptance alone does not prove display on a device.
 
 ### On-device handoff
 
-1. Disconnect USB, enable mobile data and sign in as Dewi. Confirm the
-   profile, allow notifications and look for **Device registered for
+1. After SMS is active, disconnect USB and use mobile data. Choose
+   **Register as a Kader**, then **New Posyandu**. Verify your own
+   number. Confirm the new dashboard has no seniors or accounts.
+   Add a fictional senior using **Add senior**, then register a family
+   member with their permission. Use **Manage accounts** and **Register
+   Puskesmas** for a different consenting contact. Each person signs in
+   on their own device and confirms their own details. As Kader,
+   allow notifications and look for **Device registered for
    notifications**. Denying permission must leave the queue usable.
    Grant permission again in Android settings and reopen the app to
    retry. Only Caregiver and Kader accounts request device registration.
@@ -222,16 +473,38 @@ FCM acceptance alone does not prove display on a device.
    can also requeue an open, unexpired alert from today if the responsible
    Kader or device was missing at the sweep. The next five-minute retry
    keeps the original three-attempt limit. Resolved cases stay closed.
-3. Sign out before switching accounts. As Ratna, save a Daily Check and
-   reopen the app. Confirm the saved entry and seven-day history. Report
-   a synthetic concern. As Dewi, follow up and refer it. Reply as Budi.
-   Check the timeline as Ratna and close it as Dewi.
-4. Verify Bima as Dewi, invite him to Lastri, then accept as Bima.
-   Remove the assignment as Dewi and refresh as Bima. Confirm the card
-   disappears and an offline submission cannot override the revoked link.
+3. Sign out before switching accounts. As the family Caregiver, save a
+   Daily Check and reopen the app. Confirm the saved entry and seven-day
+   history. Report a synthetic concern. As Kader, follow up and refer it.
+   The assigned Puskesmas contact replies and the Kader closes the case.
+4. For a neighbor trial, verify the neighbor and invite them to a senior
+   living alone. Have them accept, then remove the assignment and refresh
+   their account. Confirm the card disappears and an offline submission cannot override the revoked link.
    Log results separately from the automated emulator tests.
 
 ## Operations
+
+### Memory protection for the small Azure VM
+
+The [dedicated slice](../deploy/sigaplansia.slice) and
+[service drop-in](../deploy/sigaplansia-memory.conf) apply a best-effort
+80 MiB memory protection to SigapLansia. Both levels use the same budget.
+The service keeps its 384 MiB maximum. This setting does not reserve RAM
+or guarantee a login deadline. Check the [systemd resource controls](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html)
+for the host's cgroup hierarchy.
+
+On a matching cgroup v2 host, install the slice at
+`/etc/systemd/system/sigaplansia.slice` and the drop-in at
+`/etc/systemd/system/sigaplansia.service.d/80-memory.conf`. Keep the other
+drop-ins intact. Check both units with `systemd-analyze verify`. During a
+maintenance window stop only `sigaplansia.service`, reload systemd and
+start the service. Check `ControlGroup`, `MemoryLow`, `MemoryMax` and
+`MemorySwapCurrent` with `systemctl show sigaplansia.service`. Verify that the
+group is `/sigaplansia.slice/sigaplansia.service` and that HTTPS health passes.
+For rollback, restore the previous slice and drop-in state, reload systemd and
+start the service again. Do not change the global swap settings.
+
+### Health checks
 
 Inspect service status and recent logs using `systemctl status sigaplansia`
 and `journalctl -u sigaplansia --since today`. Monitor Firestore usage

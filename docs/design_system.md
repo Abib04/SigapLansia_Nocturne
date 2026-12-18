@@ -1,6 +1,6 @@
 # Design System & UI Accessibility Contract — SigapLansia (Final V1)
 
-- **Revision:** 12 December 2026. Target UI for [F1–F8](prd.md), not a claim about the current demo. The 48 Stitch screens provide layout references. Use the navigation and permission corrections below. Retain the approved project tokens where the export differs.
+- **Revision:** 17 December 2026. Target UI for [F1–F8](prd.md). The 48 Stitch screens provide layout references. Use the navigation and permission corrections below. Retain the approved project tokens where the export differs.
 - **Primary Mode:** **Light Mode High-Contrast (WCAG AA/AAA)** — mandatory for outdoor Posyandu field use & older caregivers on mid-range Android displays
 - **Strictly Prohibited:** Dark glassmorphism, low-contrast neon/bright yellow UI elements, decorative animations that delay emergency actions
 - **Synchronized With:** `docs/prd.md`, `docs/architecture.md`, `docs/judging_checklist.md`, and `docs/agents.md`
@@ -129,7 +129,7 @@ screen. Direct URLs and notifications must pass the same guards.
 
 | Screens | Target journey | Review criteria |
 | --- | --- | --- |
-| 01–06 · Access | Session → registered number → OTP → confirm profile → personal consent → role home | Existing eligible sessions skip completed steps. Wrong or expired code: retry. Unknown number or profile mismatch: 06. No sign-up or role picker. |
+| 01–06 · Access | Session → registered number → SMS consent → OTP → confirm profile → personal consent → role home | Offer Register as a Kader on the phone screen. A Kader provides a name and either a new Posyandu with its locality or a private invitation. Reuse valid sessions. Offer retry, change number and account help. Hide pilot shortcuts and labels in the regular cloud build. |
 | 07–08 · Family | Home → linked elder → check, history, report or card | Select the elder before a shortcut when more than one is linked. Home, Reports (16), Account (43). |
 | 09–13 · Daily Check | Three answers → save (11) → result (12) → home or seven-day history (13) | Use F2 wording. No default answers. Show saved, attention or waiting to sync based on data, not manual tabs. Offer 14 for a complaint. Show existing record on duplicate. |
 | 14–18 · Reports | Category and onset → sent → list → detail → update | Notes optional. Display six distinct F4 statuses. Keep a failed draft. Label simulated replies, remove treatment instructions and let the cadre close the case. |
@@ -137,6 +137,7 @@ screen. Direct URLs and notifications must pass the same guards.
 | 22–24 · Neighbor | Pending verification → review invitation → accept or decline → Caregiver home | Show current load and 3/3 limit. Decline returns to existing assignments or empty state, never resets verification. Hide Edit Info on 21. |
 | 25–27 · Cadre | Overview → records → add or edit elder | Show checked, missing, alerts and complaints separately. Include address, location, lives-alone flag and Maps. Never edit family-reported information. |
 | 28–30 · Cadre | Caregiver directory → register family or neighbor → verify and invite neighbor | Duplicate number review, pending activation, family relationship, link removal confirmation. Disable Send Invitation until verified. No family route to neighbor verification. |
+| 25 · Manage accounts | Register Puskesmas → first sign-in and consent → assigned referrals | List staff and Caregivers in the current Posyandu only. Confirm pause and restore actions. Only the owner can generate a 24-hour invitation for another Kader. |
 | 31–34 · Cadre | Alerts → detail → claim → method and observation → outcome | Apply section 6. Failed escalation keeps the alert open for its owner. Success opens the linked complaint or direct emergency help. |
 | 35–38 · Cadre | Inbox → complaint detail → optional referral → referral status | Record follow-up on the same complaint, not a new missed alert. Refer via 37. Include reason, history and relevant card snapshot. Direct resolution can skip 37–38. |
 | 39–41 · Puskesmas | Assigned referrals → detail → coordination reply | Referrals, Account, Help. Show seven dated entries, allergies and medication. Sending returns to the assigned queue and updates 17–18 and 38. It does not resolve the report. |
@@ -144,6 +145,29 @@ screen. Direct URLs and notifications must pass the same guards.
 | 43–45 · Shared | Account, notifications, help and logout | Account correction via cadre. Return to the right home. Use generic lock-screen notifications. Gate every deep link. |
 | 46–47 · Recovery | No assignments → contact cadre; error → retry | Preserve input, distinguish empty vs denied vs offline. For a cached card, show timestamp and stale-data notice. If missing, retain dialer access. |
 | 48 · Demo | Cadre demo controls → confirm sweep or reset → result | Isolated synthetic data only. Hidden and server-denied outside authorized demo mode. |
+
+### Build 6 implementation
+
+The cloud app groups related references into tabs, forms and detail panels. Caregivers have Home, Reports and Account. Kader have Overview, Records and Alerts. Puskesmas staff have Referrals, Account and Help. The bell shows activity available to the signed-in user. Screen 48 stays out of the cloud app.
+
+Use [shared widgets](../app/lib/src/theme/care_widgets.dart) and [local illustrations](../app/assets/care/) for actions and states. Use initials for personal records. Keep the supplied SigapLansia logo, Indonesian phone prefix and Kader registration flow.
+
+### Build 9 visual review
+
+The [visual tests](../app/test/stitch_ui_test.dart) use synthetic sessions to capture a corresponding state for each of the 48 [Stitch references](https://stitch.google.com/projects/16315462864363190306). From `app/`, run `flutter test --no-pub --dart-define=SIGAP_CAPTURE_UI=true --dart-define=SIGAP_MESSAGECENTRAL_SMS=true test/stitch_ui_test.dart` to write screenshots to `build/stitch-ui/`. The reference viewport is 390 × 884. The suite also exercises compact layouts at 320 × 640 with 130% text scaling. These are navigation and rendering checks. They do not assert pixel equality.
+
+The first phone action validates the number and opens the SMS consent step. Only the confirmed action requests a code. For Kader, **Records** opens senior registration and **Caregivers** opens account management, including the Puskesmas contact, Kader invitations and neighbor verification. Real identities use initials, records use server fields, and only confirmed timeline events appear. The response screen uses permitted coordination notes. Simulation controls require an authorized test session and stay hidden in public login mode.
+
+### Build 10 · Reference export and visual checks
+
+Use the existing [SigapLansia Elder Care App](https://stitch.google.com/projects/16315462864363190306) project. The newer export provides 48 HTML layouts with embedded illustrations. The offline review renders those layouts at a width of 390 pixels. Long reference pages can scroll past the 884-pixel test viewport. All 45 illustration and branding assets used by the app are bundled locally. Never substitute a sample portrait or a sample phone number for an actual contact.
+
+- At 390 × 884 the UI capture test checks that **Send Code** and **Verify** measure 342 × 56. The expected top positions are 616 and 562 with a tolerance of one logical pixel.
+- From **Welcome back**, use **Need an account? Contact your volunteer** to find **Register as a Kader** and emergency help. The offline screen keeps a direct emergency shortcut. Consent remains mandatory before sending an SMS.
+- On the neighbor home screen, open **Caregiving Invitation** to review the assignment. Accept and decline both require confirmation.
+- On **Alerts**, **Start Follow-up** opens the current alert for review. After the Kader claims it, the choice of method and the observation field lead to **Select Outcome**. Choose a result and tap **Save Outcome**. Emergency help opens the dialer options without recording a clinical outcome. Escalation requires completing the linked report.
+
+Keep the masked number, actual resend interval, account initials, permission-dependent controls, and server-backed outcomes. These can differ from the examples in Stitch. The public app must not show simulated accounts, events or contact details to match a screenshot.
 
 ### Routing checks before a demo
 

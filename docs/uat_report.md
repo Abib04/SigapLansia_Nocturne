@@ -7,10 +7,68 @@ lists the synthetic accounts, ports and reset procedure.
 
 ## Build and environment
 
+### Build 8 · Kader registration
+
+**17 December 2026 WIB · Passed on the project owner's Android phone.**
+The owner confirmed receipt of a real [VerifyNow SMS](VPS.md#message-central-verifynow).
+The app displayed **Number verified** and opened the Kader dashboard
+with zero seniors and zero active missed-check alerts.
+
+Next, reopen the app to check session persistence. Then sign out and use
+the same number to sign in. Confirm the original Posyandu opens without
+registering again.
+
+### Build 8 · Managed accounts
+
+**17 December 2026 WIB · Neighbor login confirmed on the server.**
+After a Kader registered the neighbor, the original SMS check still rejected
+the correct number. The corrected check allowed initial activation. Firebase
+then showed a successful sign-in and an active account. This evidence does
+not establish access to any senior record. Family and Puskesmas login passed
+in the emulator and still need device checks.
+
+### Build 6 · Firebase Phone trial
+
+**Build 6 · Published Android update** — Android arm64, development
+signature, SHA-256 `00eaca65066ca6836ca1b4bb30747e726b23184c74c206fa7a3e08b993777406`.
+The owner reported reaching the Kader dashboard before this update.
+The build 6 phone trial is pending. Use the matching [API and SMS setup](VPS.md#phone-registration-build).
+Keep OTPs, phone numbers and personal data out of the results.
+
+- [ ] Update build 5 in place. Check the launcher icon and header, then confirm the Kader still sees the same Posyandu.
+- [ ] Open Records and Alerts. Check that returning to Overview keeps the signed-in role. Verify larger text and scrolling on the device.
+- [ ] As a Caregiver, change a previous answer, complete all three steps, save once and reopen history. Verify emergency access when offline.
+- [ ] Confirm Puskesmas opens assigned referrals. Check Help and Account and verify that the Kader directory stays hidden.
+- [ ] Verify receipt on a consenting user's Indonesian phone. Test retry and sign-out.
+- [ ] Create an empty Posyandu. Join it from a second Kader phone with an invitation.
+- [ ] Register a Caregiver and Puskesmas contact. Check consent and pause/restore for both.
+- [ ] Confirm the staff account can only read its own referrals. Check cross-site isolation.
+
+### First team trial after the reset
+
+For the Spark trial use the three new fictional numbers configured in
+Firebase. Each tester uses the matching private code on their own phone.
+The app's SMS button starts verification without sending a text message.
+For build 6, real Firebase SMS requires billing and each phone owner's consent.
+Build 8 uses Message Central for SMS delivery.
+The sample senior, address, observations and referral must be fictional.
+
+| Tester | Action | Expected result |
+| --- | --- | --- |
+| Kader | Choose **Register as a Kader** and **New Posyandu**. Enter name, site and locality. Accept verification and enter the matching code. | The new dashboard starts with zero seniors and no previous cases. |
+| Kader | **Add senior** → **Save senior**. Choose **Register Caregiver** → **Family**. Link the new senior to the first teammate and set a relationship. | One family account is awaiting activation. No SMS is sent merely by adding a contact. |
+| Kader | **Manage accounts** → **Register Puskesmas**. Enter the fictional facility, staff name and second teammate's phone. Choose **Save Puskesmas**. | The clinic contact appears in the same Posyandu. |
+| Each teammate | Use the main phone sign-in screen, verify the registered number and confirm the correct profile and consent. | The family account sees the linked senior. The clinic sees an empty referral inbox. |
+| All three | The family sends a non-urgent report. The Kader records follow-up and refers it. The clinic replies. The Kader closes the report. | Only the intended contact sees the referral. The family can check the timeline. |
+
 | Build | File | SHA-256 |
 | --- | --- | --- |
 | T4-D2 | ARM64 debug APK, `lib/main_emulator.dart` | `0A4AD6DCF8F7E627B794187018A2B0A12DE2A85FF1000F0219531AD899114392` |
 | T4-R2 | ARM64 release build, development signing | `CB4CA2A8A36006859326862F201E7EB5D1CB61F1DFAC5267283FE5CE031D3149` |
+| ID-6 | [Android update with illustrated role dashboards](https://sigaplansia.my.id/SigapLansia-1.0.0-6-arm64.apk), development signing | `00eaca65066ca6836ca1b4bb30747e726b23184c74c206fa7a3e08b993777406` |
+| ID-5 | Previous Android update with SigapLansia artwork, development signing. Its public link now serves build 6. | `3b313bb7d2d7aa262458d93b6186da9e09c4d5b21a3926824b55acba258edf16` |
+| ID-4 | Previous Android registration APK, development signing. Its public link now serves build 6. | `58d7eb1848a69f1705bfee44878af6d557b236abcddfe1343ae7cae7d4c21d1f` |
+| ID-3 | Retired cloud pilot, Android ARM64, 1.0.0 build 3, development signing | `870eb826504f3520c51f47deedad9097270308c81c1ce79dc191012820d1322b` |
 
 Use T4-D2 with the USB emulator setup. T4-R2 verifies release packaging.
 Only the debug build includes the local HTTP exception.
@@ -44,6 +102,21 @@ Kader had no active consent. After both demo Kaders activated their
 profiles, a fresh sweep and local dispatch accepted two P1 and one P2.
 The run used the demo trigger and a local job invocation. An automatic
 16:00 WIB run, real SMS and FCM delivery remain unverified.
+
+## Engineering run · 16 December 2026 WIB
+
+The Android 12 Xiaomi M2007J20CG had the same build 2 as the web download.
+The login screen indicated that Phone Auth was disabled. The Android error
+instead identified the SMS region policy. The provider was enabled but
+the project allowed no regions. Before login, the emergency panel displayed
+six signs and the empty cache message. No call was made.
+
+Build ID-3 updated the existing installation via ADB. The installed APK
+matched the web release byte for byte. The device used Wi-Fi, with no ADB
+reverse rules. The screen listed all four Indonesian demo accounts with
+their roles. Selecting Dewi and requesting a code reached the Firebase
+verification form. This test used the public cloud project and counts as
+an engineering run only. No participant timing was collected.
 
 ## Facilitator checklist
 

@@ -5,25 +5,35 @@
 Case 2: Stronger Communities and Everyday Services.
 
 SigapLansia helps a Caregiver check on an elder at home and a Posyandu cadre
-follow up when no check arrives. Puskesmas involvement is simulated in V1.
+follow up when no check arrives. The web preview simulates Puskesmas.
 All examples use synthetic data. The web demo runs in a browser, two
 Android entry points run locally and the cloud client is in pilot testing.
 
+**V1 sign-in for judging.** Table 4.1 of the proposal specifies Firebase
+Phone Authentication with allowlisted Indonesian test numbers. On build 6
+use the team's private test code for the selected number. No carrier SMS
+is delivered for these tests. Build 12 is the team SMS trial. A team phone sends
+the code through its SIM. The Azure API verifies it before issuing a Firebase
+custom token. Update from builds 8 and 10 before requesting a new SMS.
+
 | Entry point | What to try |
 | --- | --- |
+| [Admin dashboard](https://sigaplansia.my.id/dashboard) · [Setup](docs/VPS.md#web-administration) | Owner-only web access to registration, last login, account controls and SMS eligibility. |
+| [Android build 12](https://sigaplansia.my.id/SigapLansia-1.0.0-12-arm64.apk) · [SMS setup](docs/VPS.md#traccar-cloud-and-firebase-custom-authentication) | Development-signed ARM64 test APK. For Kader registration, tap **Need an account? Contact your volunteer** and then **Register as a Kader**. A participating Kader can register Caregivers and a Puskesmas contact. The SMS goes through Traccar Cloud and the team phone. |
+| [Android build 6](https://sigaplansia.my.id/SigapLansia-1.0.0-6-arm64.apk) · [Setup](docs/VPS.md#phone-registration-build) | Original V1 download for Firebase Phone Auth with private test codes. |
 | [Live website](https://sigaplansia.my.id/) · [Web demo](https://sigaplansia.my.id/#demo) | Try a three-question Daily Check in Indonesian or English without signing in. Rotate the phone and switch between the three sample roles. |
 | [Stages 1–4 · Firebase emulators](docs/FIREBASE_LOCAL.md) · `app/lib/main_emulator.dart` | Use 18 synthetic seniors to try onboarding, Daily Check, alert follow-up, referrals, offline cards and neighbor invitations. |
 | [Original device demo](app/README.md) · `app/lib/main.dart` | Select a synthetic account, submit a Daily Check and reopen seven days of local history. |
-| [Four-account Android pilot](docs/VPS.md#four-account-android-pilot) · `app/lib/main_cloud.dart` | The team APK connects to Firebase Auth, Firestore and the [Azure API](https://api.sigaplansia.my.id/healthz). All four test profiles are provisioned. First login, Daily Check on mobile data and push display still need device testing. |
 
-The offline demo, emulator and cloud pilot each have separate data.
-Use the 18-senior emulator for resets and manual sweeps. The Azure pilot
-has two synthetic seniors, three roles, four test identities and scheduled
-WIB jobs. Only the cloud Android build uses remote notifications.
+The offline baseline, emulator and cloud build use separate data. Use the
+emulator for synthetic trials, resets and manual sweeps. The four test
+accounts and records from the previous cloud pilot were cleared. No seed
+is required for a new Posyandu. Only the cloud Android build uses remote
+notifications.
 
 ### Cloud client setup
 
-The pilot targets an Ubuntu VPS and Firebase Spark. Follow the
+The cloud client uses an Ubuntu VPS and Firebase Authentication. Follow the
 [deployment runbook](docs/VPS.md) for the server, account provisioning,
 HTTPS and client builds. Keep direct Firestore access closed. A local
 emulator build continues to use the original Functions and rules.
@@ -47,19 +57,13 @@ messaging the cloud Gradle target also reads the generated Android fields.
 Keep the emulator's default Firebase app free of native configuration. Run
 backend commands from the repository root, where the emulator config lives.
 
-For a test build, first save a fictional number in Firebase Authentication
-under Phone and enable the provider. Use the reserved range
-`+1 650 555 0100` through `+1 650 555 0199`. From `app/`, supply just the
-configured numbers in E.164 format, separated by commas. Never include a
-verification code in the build, repository or screenshots.
+For build 12 use the [Traccar build command](docs/VPS.md#traccar-cloud-and-firebase-custom-authentication). Supply
+the deployed HTTPS origin as `SIGAP_API_ORIGIN` and omit `SIGAP_TEST_PHONES`.
+Keep Indonesia enabled for Firebase Phone Authentication. Sending carrier
+SMS through Firebase Phone Auth in build 6 requires
+[Blaze billing](https://firebase.google.com/docs/auth/limits). Do not store
+codes in the APK, repository, logs or screenshots.
 
-Supply the deployed HTTPS origin as `SIGAP_API_ORIGIN` and the test list
-as `SIGAP_TEST_PHONES` in the [client build commands](docs/VPS.md#build-the-client).
-
-This option restricts the cloud login form to the supplied fictional numbers.
-The emulator, the normal cloud build and Kader registration retain Indonesian
-phone validation. Firebase still verifies the code. A server profile with the
-matching UID, phone and role claim is required to access a dashboard.
 The [server](functions/src/vps/server.ts) reuses the TypeScript operations
 and runs the WIB schedule in one process. Keep fixture reset and manual
 sweep controls confined to the emulator.
@@ -113,13 +117,12 @@ See the [walkthrough](docs/FIREBASE_LOCAL.md) for reset controls and the
 | Role | Entry and responsibilities in the final design |
 | --- | --- |
 | Caregiver | A cadre registers the phone number. Family and verified neighbors share one home. Both check and report for linked elders; only family edits family-reported card fields. A neighbor accepts invitations for at most three active elders. |
-| Kader / Posyandu (Posyandu Cadre) | Registers elders and Caregivers, links families, verifies and invites neighbors, owns follow-up and closes reports in one service area. |
-| Puskesmas (simulated) | Reads only assigned referrals and sends coordination notes. The cadre records the final outcome. |
+| Kader / Posyandu (Posyandu Cadre) | Creates or joins a Posyandu. Registers seniors, Caregivers and one Puskesmas contact, manages account access, links families, verifies neighbors and closes reports. |
+| Puskesmas | Reads only assigned referrals and sends coordination notes. The cadre records the final outcome. The pilot uses simulated staff. |
 
-There is no public sign-up or role picker. Authorized staff provision the initial
-cadre and simulated Puskesmas accounts. Each user confirms their own profile and
-consent. The four technical claims (`family`, `neighbor`, `cadre`, `nurse_simulated`)
-keep permissions distinct. Elders do not need accounts.
+Only Kader have a registration screen. The server assigns permissions from
+the verified phone and membership. Each person provides their own consent.
+Elders do not need accounts. The previous four preconfigured profiles are retired.
 
 ## Original device demo · 10 December
 
@@ -258,6 +261,17 @@ No clinical danger-sign catalog is shipped in this milestone.
 | 16 Dec 2026 | Published the bilingual website, browser demo and family test APK over HTTPS. | Browser checks passed on the [live site](https://sigaplansia.my.id/) at ten widths. All 20 downloaded files matched the build manifest. |
 | 16 Dec 2026 | Deployed the [interactive garden](https://sigaplansia.my.id/) with morning, afternoon and night views. | The live site passed Chrome tests at eleven widths. All 24 public files matched the new manifest. [Release record](docs/DEVELOPMENT_LOG.md). |
 | 16 Dec 2026 | Configured four synthetic sign-ins, assigned both seniors to the Kader and added notification status, recovery and device cleanup. | [Pilot guide](docs/VPS.md#four-account-android-pilot) · [Flutter tests](app/test/device_push_test.dart) · [API checks](functions/test/vps.integration.cjs). First-use consent and push display still need handset testing. |
+| 16 Dec 2026 | Published a new SVG family portrait and the four-account [Android pilot](https://sigaplansia.my.id/SigapLansia-Azure-Pilot-arm64.apk) on the [website](https://sigaplansia.my.id/). | Chrome checks passed at eleven widths. All 22 public files matched the release manifest. The old family link redirects to the current pilot. |
+| 16 Dec 2026 | Migrated the four pilot profiles to Indonesian demo numbers and published build 3. | The signed update installed over build 2 on Xiaomi. The Kader number reached code entry. [Device checks](docs/uat_report.md). |
+| 17 Dec 2026 | Published the [Kader registration APK](https://sigaplansia.my.id/SigapLansia-Access-arm64.apk) after the Firebase reset and Azure API rollout. | [Release and verification](docs/DEVELOPMENT_LOG.md). Personal testing and SMS delivery remain pending. |
+| 17 Dec 2026 | Replaced the Flutter launcher icon and updated the logo in the app and on the [website](https://sigaplansia.my.id/). | Build 5 uses the same Android package and signing key as build 4. [Verification](docs/uat_report.md#build-and-environment). |
+| 17 Dec 2026 | Updated sign-in, role dashboards, Daily Check, alerts, referrals and emergency screens using the [Stitch screen map](docs/design_system.md#7-screen-map-for-the-48-stitch-references). | [Build 6](https://sigaplansia.my.id/SigapLansia-1.0.0-6-arm64.apk) passed 82 Flutter tests. The [device trial](docs/uat_report.md#build-and-environment) is pending. |
+| 17 Dec 2026 | Kept Firebase Phone Auth as the V1 default. Isolated a local experiment with Zenziva SMS and Firebase custom tokens. | The [development log](docs/DEVELOPMENT_LOG.md) covers simulated delivery and emulator results. No live SMS was sent. |
+| 17 Dec 2026 | Fixed morning reminder retries and queued Kader follow-up results for assigned Caregivers. | [Delivery rules](docs/VPS.md#caregiver-notifications) and [test results](docs/DEVELOPMENT_LOG.md). Android delivery still needs a device test. |
+| 17 Dec 2026 | Aligned the optional SMS OTP request with the Zenziva Node.js example and tested the adapter through Firebase Auth emulators. | [Verification](docs/DEVELOPMENT_LOG.md). Live balance check succeeded, SMS OTP returned HTTP 401. Build 6 stays on Firebase Phone Auth. |
+| 17 Dec 2026 | Connected Android build 8 to Message Central VerifyNow through Azure and Firebase custom authentication. Published build 8 on the [website](https://sigaplansia.my.id/). | [Setup and limits](docs/VPS.md#message-central-verifynow) · [Verification](docs/DEVELOPMENT_LOG.md). The versioned build 6 download remains available. |
+| 18 Dec 2026 | Released Android build 11 for the Traccar team trial. Azure validates the six digits before Firebase custom sign-in. | [Test evidence and limits](docs/DEVELOPMENT_LOG.md#18-december-2026--traccar-cloud-and-android-build-11) · [Setup](docs/VPS.md#traccar-cloud-and-firebase-custom-authentication). |
+| 18 Dec 2026 | Updated notification enrollment, senior registration and caregiver records in build 12. | [Checks and remaining device test](docs/DEVELOPMENT_LOG.md#18-december-2026--android-build-12) |
 
 At 16:00 WIB, an active elder without a check
 generates one alert. A cadre claims it, records contact and an observation,
@@ -288,9 +302,12 @@ covers the backend, Android app, automated checks and deployment.
 ## Known limitations
 
 Use the debug APK with the three USB port forwards in the [setup guide](docs/FIREBASE_LOCAL.md).
-The website offers a development-signed Android ARM64 test APK. It uses
-the Azure pilot and requires the team's fictional family account. Only use
-synthetic data. The emulator build still requires the laptop for test codes
+The website offers a development-signed ARM64 test APK (1.0.0, build 12).
+SMS login requires an approved Kader or a member registered by a Kader
+at a participating site. Traccar Cloud and the sending phone receive the
+destination and code. The phone must stay online with an active SIM.
+Use only synthetic senior data.
+The emulator build still requires the laptop for test codes
 and simulated notifications. The web demo runs without an account.
 The offline cache is for synthetic records. It cannot receive remote access
 changes while disconnected. The six signs require clinical review before
@@ -304,7 +321,8 @@ Use the [rehearsal notes](docs/DEMO_SCRIPT.md) to keep the demo and deck aligned
 - Riverpod: application state and dependency injection.
 - shared_preferences: local synthetic demo storage.
 - Website: Three.js for 3D objects, Lucide icons and Poppins fonts.
-  OpenAI ImageGen created the static family illustration.
+  The current family illustration uses custom SVG paths and CSS. Earlier
+  website releases used ImageGen artwork.
 - OpenAI Codex: assisted with this local scaffold, code, tests and documentation.
   Codex also assisted with the Stitch review and documentation alignment.
   Team members must review, understand and validate the implementation.

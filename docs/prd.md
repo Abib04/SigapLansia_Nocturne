@@ -7,12 +7,20 @@
 - **[Delivery plan](RUNDOWN.md)** · Integrated test build by 20:00 WIB on 15 December. Test, fix and retest on 16–17 December. Final build ready by Friday morning, 18 December.
 - **Submission target** · Friday, 18 December 2026 at 18:00 WIB. Official cutoff at 23:59 WIB.
 - **Final Day Format:** Saturday, 19 December 2026 — Offline Pitching Only at Auditorium IPTEKS, CC Timur ITB (10-min Pitch & Live Demo + 10-min Q&A in English)
-- **Revision** · 13 December 2026 · V1 delivery schedule updated. The [development log](DEVELOPMENT_LOG.md) records what has actually shipped locally.
+- **Revision** · 16 December 2026 · Added the Kader sign-up and Posyandu access model. The [development log](DEVELOPMENT_LOG.md) separates local checks from deployment.
 - **Companion documents:** [Architecture](architecture.md) · [Screen map](design_system.md) · [Delivery stages](agents.md) · [Judging](judging_checklist.md)
 
 ---
 
 ## 1. Executive Summary & Final Phase Objectives
+
+**16 December account changes** · The [regular cloud build](VPS.md#phone-registration-build)
+supports independent Posyandu teams and one Puskesmas contact per team.
+Phone verification proves control of a number. It does not certify staff
+credentials or an official relationship with a health facility. The named
+location, synthetic accounts, simulated nurse and testing requirements
+elsewhere in this document refer to the competition pilot. Keep personal
+health data out of trials. See F1 for the updated registration flow.
 
 **15 December deployment decision** · The [VPS pilot](VPS.md) keeps Firebase
 Authentication, Firestore and optional Android FCM. The Ubuntu service
@@ -22,7 +30,7 @@ deployment and physical delivery must be verified separately.
 
 SigapLansia coordinates home care for elders in **Posyandu Melati, Kelurahan Gedongkiwo, Kemantren Mantrijeron, Yogyakarta**. Three roles share one workflow: **Caregiver**, **Kader / Posyandu** and **Puskesmas (simulated)**. Family and verified neighbors are two Caregiver types. The target stack is Flutter and Firebase; all decisions are deterministic. No in-product AI or medical diagnosis.
 
-A cadre registers an elder and a Caregiver. The Caregiver signs in, confirms their profile and consents. A linked Caregiver records a Daily Check or submits a concern. A missed check creates a separate cadre task. A cadre follows up and records the outcome, optionally routing a concern to Puskesmas Mantrijeron (simulation). Emergency help is reachable without waiting for a report, referral or response.
+A Kader creates or joins a Posyandu, then registers seniors, Caregivers and a Puskesmas contact. A Caregiver signs in and confirms their own profile and consent. A linked Caregiver records a Daily Check or submits a concern. A missed check creates a separate Kader task. A Kader follows up and records the outcome, optionally routing a concern to the assigned Puskesmas. Emergency help is reachable without waiting for a report, referral or response.
 
 ### Final Phase Strategic Mandate (Aligned with 100% Official Rubric & Semifinal Judge Feedback)
 1. **Close Semifinal Judge 1 Gap (Highest Priority):** Implement the complete **Closed-Loop Missed-Check Follow-Up Workflow** (`open` -> `acknowledged` -> `resolved_safe` / `escalated_to_complaint` / `emergency_triggered`) with atomic concurrency protection and SLA response timestamps.
@@ -49,14 +57,14 @@ A cadre registers an elder and a Caregiver. The Caregiver signs in, confirms the
 
 ## 3. User Roles & Permission Matrix (RBAC)
 
-**Three product roles, four permission claims.** There is no public registration, default role, user-selected privilege or elder login. An authorized technical operator provisions the initial cadre and simulated Puskesmas accounts outside the app. Only a cadre in the correct Posyandu can register a Caregiver, choose the subtype, link family or verify and invite a neighbor. The server provisions the matching claim. A registration is not consent.
+**Three product roles**. Only Kader can register in the regular cloud application. A Kader can create a new empty Posyandu or join an existing one using a phone-bound invitation from its owner. Each Kader manages Caregivers and one designated Puskesmas contact within that Posyandu. Both roles sign in using the registered number and provide their own consent. The server grants permissions. There is no role picker or elder login. The emulator retains synthetic accounts and simulated referrals. The previous cloud pilot has been cleared.
 
 | Role / subtype | System Claim | Primary Responsibilities | Allowed Actions | Explicit Restrictions |
 | :--- | :--- | :--- | :--- | :--- |
 | **Caregiver · family** | `family` | Primary family member caring for 1+ linked elders at home or remotely. | • View linked elders<br>• Submit Daily Check (1/day/elder)<br>• Edit caregiver-reported fields on `emergency_cards/current`<br>• Submit & track Complaints<br>• View Danger Signs, offline 7-Day Emergency Card & launch PSC 119 | • Cannot read unlinked elders<br>• Cannot edit `seven_day_summary` (system-derived)<br>• Cannot verify volunteers or claim missed-check alerts |
 | **Caregiver · verified neighbor** | `neighbor` | Cadre-verified local resident helping monitor up to **3 lone elders**. | • View verification status<br>• Accept/decline `volunteer_invitations` (if `assigned_elder_count < 3`)<br>• Submit Daily Check for assigned elders<br>• Submit Complaints for assigned elders<br>• Read `emergency_cards/current` & visit address for assigned elders<br>• Launch PSC 119 | • Hard cap: max 3 active elders<br>• **Read-only** on `emergency_cards/current` (cannot edit clinical/medication fields)<br>• Cannot see NIK<br>• Cannot claim/resolve missed-check alerts |
 | **Kader / Posyandu** | `cadre` | Local Posyandu coordinator managing elders, volunteers, triage, and referrals. | • Register elders and Caregivers, manage links and coordination records in own `posyandu_id`<br>• Verify/approve pending volunteers & send `volunteer_invitations`<br>• View **Missed-Check Alert Queue** (P1 Lone Elders first)<br>• **Claim (`Acknowledge`) & execute Closed-Loop Follow-Up** on Missed-Check Alerts<br>• Manage **Complaint Queue**, log home visits/follow-up notes, & refer to Simulated Nurse | • **Cannot edit** clinical/caregiver-reported fields in `emergency_cards/current`<br>• Cannot modify system push delivery fields on `alerts` (`push_status`, `push_attempts`, `triggered_at`) |
-| **Puskesmas (simulated)** | `nurse_simulated` | Simulated staff coordinating assigned referrals. | • Read only assigned referrals and their scoped seven-day history and relevant card snapshot while active<br>• Send a coordination note (`puskesmas_reply`) | • No general elder directory, no access to other referrals, no closure or registration powers<br>• UI must visibly show `SIMULATED V1 WORKFLOW` |
+| **Puskesmas** | `puskesmas` (pilot uses `nurse_simulated`) | Staff coordinating assigned referrals. | Read assigned referrals, scoped seven-day history and the relevant snapshot while active. Send a coordination note. | No general elder directory, unrelated referrals, closure or registration powers. Show the simulation badge only in test builds. |
 
 ---
 
@@ -64,14 +72,14 @@ A cadre registers an elder and a Caregiver. The Caregiver signs in, confirms the
 
 ### F1. Cadre registration, sign-in and personal consent
 
-1. **Provision:** the cadre selects an elder, name, normalized `+62` phone and subtype. Family requires a relationship; neighbors use F6. Review duplicates rather than creating a second account or silently changing a role. Newly registered users start at `pending_activation`.
-2. **Authenticate:** check the session or use Firebase Phone Auth with configured synthetic numbers in V1. A correct OTP establishes identity only. A missing profile or claim grants no product access. Show account help for an unregistered number, a retry for wrong/expired codes and an option to change the number. WhatsApp is a contact channel, not V1 authentication.
+1. **Kader sign-up** requires name, phone, consent and either a new Posyandu name and location or a one-time invitation. The owner can invite another Kader by phone for 24 hours. The dashboard accepts a Caregiver or one Puskesmas contact with a unique number. A family requires a relationship and link. Neighbors follow F6. Managed accounts start at `pending_activation`.
+2. **Authentication** uses Firebase Phone Auth. Real SMS requires billing. Pilot numbers use configured codes. A correct OTP establishes phone ownership. Never grant access from a name or phone alone. Show account help for unregistered users, allow retry and offer a number change.
 3. **Activate:** show the registered profile and privacy notice. Only the signed-in person can confirm and accept. Store `consent_accepted_at` on the server. Incorrect profile or declined consent blocks elder data and offers cadre assistance.
-4. **Route:** validate account status, claim, area and links. Open the Caregiver home (family or neighbor), cadre dashboard or simulated Puskesmas inbox. A pending neighbor sees verification status only. An eligible user without links sees an empty state and any authorized invitations.
+4. **Routing** checks account status, claim, area and links. Open the Caregiver home, Kader dashboard or assigned Puskesmas inbox. A pending neighbor sees verification status only. Pausing access blocks subsequent API requests. Restoring access must preserve the original consent requirement.
 
 **Acceptance criteria**
 
-- `AC1.1`: Four synthetic test identities reach three shells. No public sign-up, role selection or implicit family access. Demo quick-fill is limited to configured test accounts in demo mode and never bypasses authentication.
+- `AC1.1` — Verify that only Kader can sign up, duplicate Posyandu names remain isolated, invitations require the intended phone and managed accounts cannot select a privilege. Keep synthetic shortcuts and simulation labels out of the regular client.
 - `AC1.2`: No dashboard or elder data without personal consent. A cadre cannot accept on another person's behalf. Reject missing, disabled or mismatched profiles.
 - `AC1.3`: Sign-out, expiry or loss of authorization blocks protected views immediately. Stop listeners, isolate pending data by user and clear private caches before another account can view them.
 - `AC1.4`: A cadre cannot create another cadre or Puskesmas account, link outside the service area, edit family-reported health fields or bypass neighbor verification.
@@ -209,7 +217,7 @@ The cadre registers a neighbor under F1, verifies identity and community relatio
 - `AC6.3`: Declining does not undo verification. Revoking a link removes access and releases its slot exactly once. An invitation alone never grants access to a card or history.
 
 ### F7. Elder Profile & Home Visit Routing (Cadre & Caregiver)
-- Cadres register/manage synthetic elder records in Kelurahan Gedongkiwo (`lives_alone` toggle + `lat_lng`). Cadres can correct operational fields and manage links, but cannot submit Daily Checks. Never expose elder details outside the authorized scope. One-tap **"Open Directions"** launches native Google Maps (`geo:` / `https://maps.google.com/?q=lat,lng`) via `url_launcher`.
+- Kader register synthetic seniors using name, birth date, gender, address, location and living arrangement. The API derives age and keeps the full birth date private to Kader. Existing records with only an age remain editable. Kader manage links and cannot submit Daily Checks. **Open Maps** uses a saved pin when available or searches for the address and location after a tap.
 
 ### F8. Demo Reset & Judge Audit Controls (Local Emulator Only)
 - Authenticated **Demo Control Drawer** (cadre demo account when `DEMO_MODE=true`):

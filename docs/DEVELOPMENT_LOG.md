@@ -17,6 +17,8 @@ Team Nocturne · STACK 2026 · Dates use Asia/Jakarta (WIB).
 | 15 Dec 2026 | Stage 4 · F4–F6, F8 | [Xiaomi results](uat_report.md) · [Demo rehearsal](DEMO_SCRIPT.md) | Role handoffs [03c1c69](https://github.com/Abib04/SigapLansia_Nocturne/commit/03c1c694904fd67325a47011f14df8e7416bdb13) · verification [e20c928](https://github.com/Abib04/SigapLansia_Nocturne/commit/e20c928659003e7868c1b458264670b693229911) |
 | 15–16 Dec 2026 | Azure API and four-account Android pilot | [Pilot setup](VPS.md) · [Test cases](../functions/test/vps.integration.cjs) | [16 Dec commits](#pilot-commits) |
 | 16 Dec 2026 | Website and family APK | [Live demo](https://sigaplansia.my.id/#demo) | Hosted on Azure. Website source is outside this app release. |
+| 16 Dec 2026 | SVG family portrait and four-account APK | [Website](https://sigaplansia.my.id/) · [Android pilot](VPS.md#four-account-android-pilot) | Azure website release `794a613d509d61d0`. All 22 files verified over HTTPS. |
+| 16 Dec 2026 | Indonesian sign-in and build 3 | [Android test record](uat_report.md) · [Pilot guide](VPS.md#four-account-android-pilot) | Azure website release `8b337ce9518e7c00`. The Xiaomi and live APK hashes match. |
 
 The first local Git inspection on 12 December found no commits on `main`.
 These work dates explain the baseline; they do not assert retrospective Git
@@ -741,6 +743,528 @@ below describes the behavior changed and the checks performed.
 | [d35fbf4](https://github.com/Abib04/SigapLansia_Nocturne/commit/d35fbf465e0dcc80a806a22758d9aacefd28cb80) | Flutter cloud login, scoped offline storage and Android notifications | Web and ARM64 release builds compiled. Physical notification display is pending. |
 | [d6db2e4](https://github.com/Abib04/SigapLansia_Nocturne/commit/d6db2e46838c9181a2fcb9f7216a861f96758c91) | Test coverage for roles, consent, reminders, referrals and revoked access | 75 Flutter tests, 9 Node tests and 11 isolated VPS scenarios passed. |
 | [dfbb86c](https://github.com/Abib04/SigapLansia_Nocturne/commit/dfbb86cf0764654d74687df1dab21e904f781635) | Ubuntu packaging, service templates and deployment instructions | Verified the 31-file archive and retained the previous Azure release for rollback. |
+
+## 16 December 2026 · Website and four-account APK distribution
+
+**Team Nocturne · F1 and F2 · Demo and delivery.** The operator requested
+a new illustration and publication of the latest Android pilot. The preceding
+[pilot handoff](https://github.com/Abib04/SigapLansia_Nocturne/commit/a25bf3fffbd7e3257011cdbb8111645be708981e)
+records the app work. This update changes the website and distribution only.
+
+The local website source in `landing/src/` now uses `keluarga.svg` and
+`garden.css` for the family illustration, changing sky and lighting.
+The sharing preview and bilingual download dialog reflect the new release.
+`landing/build.mjs` checks the pilot APK digest and calculates the displayed
+size. The website's HTTPS configuration redirects the old family link to
+`SigapLansia-Azure-Pilot-arm64.apk`. Release `fe792c37d1d417c3` and its
+configuration are available for rollback.
+
+**Verification.** Local and live Chrome runs of `landing/test.mjs` passed at
+eleven widths from 320 to 1920 pixels. They covered the three time settings,
+the Daily Check demo, English and Indonesian, the rotating phone, WebGL
+fallback and a browser download. All 22 HTTPS files matched the manifest.
+The previous APK URL returned 302. The new URL returned 200 with 21,367,239
+bytes, SHA-256 `79574780d0929122f8c28a1cef6cb38806fb7468bea6566f0a1e50d0a70418f7`.
+Other site configurations were unchanged. The API health check and the
+existing site on the shared server passed after the switch.
+
+**Handoff.** This development-signed ARM64 build requires private test
+codes and synthetic data. [Physical phone testing](VPS.md#on-device-handoff)
+is still pending. Codex assisted with SVG drawing, code, tests, Azure
+deployment and release notes. The website was deployed directly from the
+local build. This entry records web publication only.
+
+## 16 December 2026 · Indonesian demo numbers and physical device testing
+
+**Team Nocturne · F1 and slice 6 · Access and reliability.** The operator
+requested Indonesian demo numbers for all roles and authorized an
+Indonesia-only SMS region policy. The previous policy blocked verification
+requests for every region. Phone sign-in itself was enabled.
+
+**Identity migration.** Replaced all four Firebase test entries and verified
+that each retained its existing private code. After replacement Firebase
+Auth no longer returned the previous synthetic accounts. Restored each
+using the original UID and role from the verified pending pilot profile.
+Updated only phone fields in the four Firestore profiles and four pilot
+slots in one transaction. Rechecked claims, one family assignment and
+both Kader assignments. No test codes, tokens or account keys are included.
+
+**Implementation.** The Flutter access form accepts domestic and international
+formatting for the four configured fixtures. It labels each role and
+reports provider or region errors without assuming the provider is off.
+The provisioning service rejects a number mapped to the wrong role.
+Azure release `20261216T115258Z-68ca1f247eb9` passed provisioning and
+API health checks. No recurring job or endpoint behavior changed.
+
+**Verification.** Flutter analysis was clean. All 75 Flutter tests, nine
+Node tests and eleven isolated VPS scenarios passed. Build 3 has the
+same signing certificate as build 2. The [Xiaomi run](uat_report.md)
+reached code entry. Website release `8b337ce9518e7c00` serves the same
+APK at the existing URL. The previous family URL redirected successfully
+and all 22 files matched their SHA-256 digests over HTTPS. Codex assisted
+with diagnosis, implementation, tests, deployment and documentation.
+
+## 16 December 2026 · Kader sign-up and Posyandu membership
+
+**Scope** · F1, F6 and F7. The regular cloud build replaces the test-number
+screen with phone sign-in and Kader-only registration. Caregivers and Puskesmas
+staff sign in with the number registered by their Kader and consent in person.
+The existing pilot keeps its synthetic accounts and separate sign-in path.
+
+- [Phone access](../app/lib/src/access/phone_access.dart) collects SMS consent,
+  supports code retry and offers a choice of an empty Posyandu or an invitation.
+  [Manage accounts](../app/lib/src/access/managed_accounts.dart) lists local
+  members, registers one clinic contact and confirms pauses and restorations.
+- [VPS enrollment](../functions/src/vps/enrollment.ts) binds site creation to
+  a recently verified number. Only the owner may invite a colleague. Invitations
+  are specific to one phone, single-use and expire after 24 hours. Site IDs
+  come from verified claims. Jobs and referrals stay within the assigned site.
+- **Local checks** · Flutter analysis reported no issues. All 77 Flutter tests,
+  9 backend unit tests and 14 [VPS integration tests](../functions/test/vps.integration.cjs)
+  passed. The first full Flutter run found a stale sign-out expectation.
+  The corrected test also checks that pilot numbers are absent. The API tests
+  used isolated Auth and Firestore emulators, including two sites with the
+  same name, expired invitations, paused accounts and scheduled follow-up.
+- **Web and API** · The regular Flutter Web release compiled to
+  `app/build/cloud_qa/web-access`. The local VPS archive contains 32 files,
+  including the enrollment module. The archive checksum and APK checksum
+  matched. No browser SMS or device trial was performed.
+- **Android** · Built and signature-checked version 1.0.0+4, labeled SigapLansia.
+  The local development-signed APK is recorded in [the UAT worksheet](uat_report.md).
+  Real SMS, official affiliation checks and device acceptance remain open.
+- **Publication** · Local changes with Codex assistance, pending team review.
+  No billing changes, live API rollout, APK replacement or GitHub publication
+  for this change. Follow [the rollout steps](VPS.md#phone-registration-build).
+
+## 16 December 2026 · Azure registration API and clean start
+
+The owner requested a fresh start. We verified that the four Authentication
+profiles, four configured fictional phone entries and all 14 documents
+belonged to the earlier pilot and that no nested collections existed.
+We removed them from the SigapLansia project. Two reads confirmed zero
+users, zero fictional sign-ins and no active Firestore collections. Phone
+Auth and the Indonesia-only SMS policy remain enabled. Billing stays off.
+The Android owner will clear the previous app data on their own device.
+
+Azure API release `20261216T165821Z-50de04f3357f` passed health checks.
+Unauthenticated access to registration and membership actions returned
+HTTP 401. The pilot bootstrap service remained inactive. No new profiles
+or health data were created to test the live service.
+
+## 17 December 2026 · Android registration release
+
+Published [SigapLansia 1.0.0 build 4](https://sigaplansia.my.id/SigapLansia-Access-arm64.apk)
+as a development-signed ARM64 APK. Its signing certificate matches the
+previous build. The download panel and FAQ explain Kader registration,
+phone access and the current SMS limitation in Indonesian and English.
+The browser preview still uses fictional examples without saving app data.
+
+The local Chrome suite passed, including the APK digest, responsive layouts
+and WebGL fallback. After an interrupted upload, the resumed file matched
+the local archive checksum. Website release `f31c12a21dbf9fcb` passed all
+22 HTTPS file checks on the host. Both older download addresses serve the
+same build 4 binary. Only the SigapLansia web release link changed. The API
+remained healthy. Existing shared Nginx configuration was unchanged.
+
+The public Chrome run stalled during the uninterrupted APK transfer and
+was stopped. A separate mobile viewport check confirmed both languages,
+the build number, the SMS notice, the target URL and the download filename.
+We fetched all 21,433,635 bytes in 41 HTTPS ranges. The reconstructed SHA-256
+matched the local APK recorded in the UAT worksheet. A full phone download
+and installation remain unverified.
+
+The [three-person test guide](uat_report.md#first-team-trial-after-the-reset)
+covers first sign-up, a family link and a Puskesmas referral. Live SMS and
+personal testing are still pending. No test identities were recreated.
+Codex assisted with the authorized reset, deployment and technical checks.
+No GitHub push was included in this release.
+
+## 17 December 2026 · Firebase phone verification for three testers
+
+Configured three new fictional Indonesian numbers on Spark at the owner's
+request. Confirmed the three distinct six-digit codes by reading back the
+configuration without printing the codes. Phone Auth remains limited to
+Indonesia. No SMS was requested, billing stayed off and the account and
+collection counts were both zero immediately after configuration.
+
+The owner will register the first Kader in build 4, then add a Caregiver
+and a Puskesmas contact. The private codes stay in Firebase. See the
+[test procedure](uat_report.md#first-team-trial-after-the-reset).
+No sign-in, participant result or actual SMS delivery is claimed here.
+
+## 17 December 2026 · SigapLansia logo and Android build 5
+
+The owner supplied two [brand images](../branding/) and reported reaching
+the Kader dashboard on the earlier build. The [resource script](../branding/build.ps1)
+generates five Android icon densities, adaptive and themed icons, the
+notification symbol, the startup image and the shared web and Flutter assets.
+The [website](https://sigaplansia.my.id/) uses the logo in the header,
+footer, phone preview, tab icon and social preview.
+
+Published build 5 (the original download link now serves build 6)
+with the same Android package and development signer as build 4.
+The [UAT worksheet](uat_report.md#build-and-environment) records its SHA-256.
+The update on a physical device still needs verification. This change
+left the API, authentication settings and user records untouched.
+
+- Flutter analysis found no issues and 77 tests passed. Both Android ARM64
+  and Flutter Web built successfully. The two embedded logo files matched
+  the local assets and Android included the launcher and notification resources.
+- Chrome checked both languages, 11 viewport widths, the interactive phone,
+  WebGL fallback and the APK download. One local run timed out during page
+  navigation. The same suite passed after the Flutter build finished.
+- Azure release `232a1b1e2c10362c` passed HTTPS digest checks on all 25 files
+  and the three previous APK links. Public Chrome verified branding and
+  download initiation. All 21,927,317 bytes downloaded in 42 HTTPS ranges
+  matched the locally verified APK. The API health check passed.
+
+Codex prepared the resources, tested the update and published the website.
+No GitHub commit or push was part of this change.
+
+## 17 December 2026 · Stitch layouts and Android build 6
+
+The owner requested a visual pass across the [48 Stitch references](design_system.md#7-screen-map-for-the-48-stitch-references).
+This update covers the cloud client across F1–F8. It retains the supplied
+logo, Kader registration, consent, role boundaries and the existing API.
+Codex used a temporary Stitch connection to review the designs, adapted
+them into Flutter widgets, tested the app and published the Android update.
+
+- [Access](../app/lib/src/access/) now includes illustrated sign-in, one
+  autofill field with six code cells, role navigation, searchable records
+  and account management. The bell uses session data. Screen 48 stays
+  outside the regular cloud build.
+- [Shared components](../app/lib/src/theme/care_widgets.dart) use 41
+  bundled illustrations for actions, instructions and empty states.
+  Personal records use initials. Related designs share tabs and panels.
+- [Daily Check](../app/lib/src/daily/check_panel.dart) allows going back
+  before explicitly saving the three answers. Updated the complaint,
+  referral, follow-up, volunteer and emergency views.
+- Analysis was clean and all 82 Flutter tests passed. [UI tests](../app/test/stitch_ui_test.dart)
+  covered sign-in and four role states, including dashboards at 320 logical
+  pixels with 130% text. Nine synthetic Flutter captures were reviewed in
+  an offline gallery at 360 and 1280 pixels. These are sample renders.
+- The first Android build exhausted available memory. A retry with lower
+  Gradle memory and concurrency limits succeeded. Flutter Web compiled with
+  all 41 illustrations. The Android package and development certificate
+  match build 5. [ID-6](uat_report.md#build-and-environment) records the hash.
+- The landing page suite passed. Azure release `7f5d929cd7a19e98`
+  passed HTTPS digest checks for 25 files and four legacy APK links.
+  Public Chrome checked both download dialogs. All 22,601,532 bytes
+  retrieved in 44 HTTPS ranges matched [build 6](https://sigaplansia.my.id/SigapLansia-1.0.0-6-arm64.apk).
+
+Next, install the update over build 5 and run the device checklist.
+No physical-device trial, real SMS delivery or full visual comparison on
+hardware is claimed. The API, Firebase configuration and records were
+unchanged. No GitHub commit or push was part of this update.
+
+## 17 December 2026 · F1 sign-in and proposal review
+
+The team requested a check on real SMS costs and an alternative sign-in
+experiment. Proposal section 4.2, Table 4.1 (printed page 6, PDF page 8)
+explicitly selects Firebase Phone Auth with allowlisted +62 test numbers
+for V1. Keep that flow for judging. Firebase validates the preconfigured
+test code without a carrier message. A verified session does not by itself
+grant a role. The Kader self-registration flow is a separate product change
+from the original admin-provisioned role description.
+
+Codex implemented [optional SMS routing](../functions/src/vps/sms.ts),
+the [provider adapter](../functions/src/vps/zenziva.ts), an
+[interactive installer](../deploy/configure_sms.py) and the
+[private client](../app/lib/src/access/sms_access.dart). The experiment
+delegates SMS delivery to Zenziva, verifies a short-lived code on the VPS
+and then signs in through Firebase Custom Authentication. Its verification
+mechanism differs from V1. It requires explicit server and client opt-in.
+
+Flutter analysis was clean. Both configurations passed 85 tests each.
+All 12 Node unit tests and 18 local Auth/Firestore integration tests passed.
+The SMS tests use a fake sender and include concurrent submissions, expiry,
+attempt limits, custom-token exchange, claim refresh, UID reuse and paused
+accounts. The private ARM64 build 7 matches build 6's development signer.
+No keys were installed, no SMS was sent and no provider response or device
+delivery was verified. Neither the deployed Azure service nor the public
+build 6 download changed. No Firebase billing or GitHub changes were made.
+
+## 17 December 2026 · Morning retries and Caregiver notifications
+
+The old VPS sender treated a reminder document as proof of FCM acceptance.
+An outage on the first attempt could therefore leave the reminder visible
+without a second delivery attempt. The new [Caregiver queue](../functions/src/engines/caregiverPush.ts)
+tracks the push status separately and uses the existing retry worker.
+The [missed check](../functions/src/callables/alertFollowUp.ts) and
+[report](../functions/src/callables/complaints.ts) actions now save
+generic notifications together with the result. The API attempts delivery
+after the transaction. See the [delivery rules](VPS.md#caregiver-notifications).
+
+Verification with synthetic data and no device sends
+
+- TypeScript compiled and 16 Node tests passed. The isolated VPS Auth and
+  Firestore suite passed 24 tests, including six new integration cases in
+  [vps.integration.cjs](../functions/test/vps.integration.cjs). They cover
+  retries, concurrent workers, replay, expiry, completion before retry,
+  removed links, late registration and obsolete tokens.
+- The Functions emulator passed six Daily Check and six case tests. Running
+  both suites against one database initially exposed five alerts instead of
+  the three expected by the case fixture. The Daily Check suite also creates
+  next-day alerts. The case suite passed on a fresh emulator as documented
+  in the [local test guide](FIREBASE_LOCAL.md).
+- 50 targeted Flutter tests passed with the build 6 FCM and API settings.
+  This was a source test. The public APK was unchanged.
+- An isolated copy of the Azure build 6 service passed all four
+  [notification tests](../functions/test/caregiverPush.test.cjs) with a fake
+  transport. The loopback health check returned 200. Five protected routes
+  returned 401 without authentication, with zero dispatches. Firestore index
+  reads and both FCM validate-only message shapes passed. No phone tokens
+  were used for those validations.
+
+The candidate is staged separately from the active API. No live receipt,
+lock-screen display or background delivery was tested. Codex assisted with
+implementation and testing. Team device review and Git publication remain pending.
+
+## 17 December 2026 · Optional SMS OTP transport
+
+An earlier one-shot trial returned a coarse authentication label. A later
+balance check succeeded. Neither observation establishes the cause of the
+first result or confirms SMS delivery. The original classifier could label
+any error mentioning a key as a credential failure.
+
+Aligned [the Zenziva adapter](../functions/src/vps/zenziva.ts) with the
+provider's URL-encoded POST example. Added distinct operator diagnostics,
+validated the optional destination in the receipt and kept the public API's
+generic error. The separate one-shot terminal checks access with the same
+key pair before asking for a phone number and explicit send confirmation.
+The app makes no additional balance call.
+
+TypeScript compiled. All 19 Node unit tests and 24 Auth/Firestore integration
+tests passed. The [custom-token test](../functions/test/sms.integration.cjs)
+parses the serialized form with a fake transport. Nine offline checks also
+passed on Azure. Isolated terminal simulations covered failed access,
+concurrent confirmations and a previously claimed attempt. Only the
+private test tool changed in Azure. Codex assisted with implementation
+and testing.
+
+**Live check at 14:07 WIB.** In a separate authorized session the same key
+pair passed Check Balance, then the one SMS OTP POST returned HTTP 401.
+The operator tool stopped without retrying. Both one-send locks remain in
+place. The provider did not confirm acceptance. Delivery and charges remain
+unverified. No Firebase login was attempted. The public API and Android
+build 6 stayed unchanged. Confirm OTP access with Zenziva before any new
+attempt.
+
+## 17 December 2026 · Message Central VerifyNow and Firebase custom sign-in
+
+The operator confirmed SMS delivery and code verification in the Message Central
+dashboard. For the separate [Android build 8 trial](VPS.md#message-central-verifynow),
+the Azure API sends the approved Indonesian number to VerifyNow and validates
+its six-digit code against the server-held verification ID. A successful check
+reuses the Firebase UID for that number or creates a new one. Kader enrollment
+and the existing invitation and membership rules still determine access.
+
+The SMS budget, attempt limits, transaction ownership and expiry checks cover
+simultaneous submissions, stale successes after resending and replay. The
+installer accepts hidden input and keeps the provider token in a restricted
+systemd credential. Codex assisted with implementation, tests and deployment.
+
+- TypeScript compiled, 23 Node unit tests and 25 Firebase Auth/Firestore emulator
+  tests passed. The new [integration test](../functions/test/sms.integration.cjs)
+  uses a simulated provider, exchanges a custom token, registers a Kader and
+  checks a refreshed session. Flutter analysis and all 85 Flutter tests passed.
+- Four offline VerifyNow tests passed on Azure. The scoped release changed only
+  the login modules and installer. The prior notification and scheduling code,
+  build 6 download and Firebase Phone flow are unchanged.
+- At 14:38 WIB the operator enabled VerifyNow. HTTPS health passed, empty send
+  and verify calls returned 400, and an unauthenticated session returned 401.
+  No SMS was requested by these checks. The ARM64 build 8 signing certificate
+  matches builds 6 and 7. This is a development signature.
+- At 14:44 WIB the site download switched to [build 8](https://sigaplansia.my.id/SigapLansia-1.0.0-8-verify-arm64.apk).
+  Updated the download panel, SMS notice, FAQ and privacy text in both
+  languages. The local and public Chrome suites passed, including mobile
+  download, WebGL, responsive layouts and the fallback. The downloaded
+  artifact matched the signed local build. SHA-256 was
+  `9619846952c2306a14d00d04d916cfc65e9ef2f6fd87e6069d35bb27292efcfe`.
+  The versioned build 6 URL still serves its original bytes. No DNS or
+  web server configuration changes were required.
+- The project owner confirmed [Kader registration on an Android phone](uat_report.md#build-8--kader-registration).
+  The SMS arrived, the app confirmed the number and the Kader dashboard
+  opened with zero seniors. Returning sign-in and the other roles still need
+  separate device checks.
+
+## 17 December 2026 · Managed SMS access and owner dashboard
+
+The static SMS list excluded registered Caregivers even after enrollment.
+The [eligibility check](../functions/src/vps/smsEligibility.ts) now permits
+first login for registered family, neighbor and clinic accounts at approved
+sites. Identity binding, active Kader checks and the existing SMS budget are
+enforced on Azure. A read-only check confirmed the affected neighbor had
+signed in and activated the account. No additional test SMS was sent by Codex.
+
+The [admin web page](../landing/src/dashboard.html) and [owner API](../functions/src/vps/admin.ts)
+provide registration monitoring, filters, last login, SMS limits, renaming,
+pause, restore and SMS controls. A private terminal check confirmed login,
+reading three accounts and logout. No medical records are loaded by the page.
+The exact dashboard routes were added to the SigapLansia web host. No APK
+update or DNS change was needed. Codex assisted implementation and testing.
+
+TypeScript compiled. All 23 unit tests and 26 emulator tests passed, including
+managed first login, quota, stale updates, session expiry, role boundaries
+and throttling. Local Chrome tests covered account actions with synthetic
+data from 320 to 1366 pixels. The public dashboard returned HTML and denied
+anonymous account reads with HTTP 401. The first Chrome navigation timed
+out. A second run waited for the actual API response and passed. Production
+account changes were excluded from automated testing.
+
+## 17 December 2026 · Stitch review and Android build 9
+
+Compared the 48 exported layouts from [Stitch](https://stitch.google.com/projects/16315462864363190306)
+with Flutter states using synthetic data. Updated the shared Poppins styles,
+navigation, phone verification and consent, caregiver check-ins and history,
+Kader records, alerts and follow-up, reports, Puskesmas referrals and emergency
+help. Kept the team's logo, role checks, required account fields and explicit
+SMS confirmation. Simulation controls stay restricted to authorized sessions.
+
+Flutter analysis found no issues and all 101 tests passed. The
+[UI suite](../app/test/stitch_ui_test.dart) exercises the 390 × 884 layouts
+and checks compact screens with larger text. The offline gallery pairs each
+reference with a Flutter screenshot. Gray image placeholders identify missing
+external images in the reference export. The live revision and pixel equality
+remain unverified. Account photos use initials and the app uses actual service
+fields, so some views differ from the mockups.
+
+The local Android build targets ARM64, uses version code 9 and has the same
+development signing certificate as build 8. APK SHA-256
+`c17a69c7134b0edbbe199a8af2311da7b44ed524177b39d39216c72d683389fd`.
+Codex assisted with implementation and local verification. No live SMS,
+backend change or deployment. Physical device review is pending.
+
+## 17 December 2026 · Stitch export and Android build 10
+
+Opened the existing [SigapLansia Elder Care App project](https://stitch.google.com/projects/16315462864363190306)
+in the owner's Chrome session and exported the 48 layouts again. The current
+export supplied all images needed to render each reference offline. The app
+bundles 45 WebP assets derived from the project. Codex assisted with Flutter
+layout changes, automated tests and the local review gallery.
+
+Updated the sign-in and verification screens, profile and privacy flow, daily
+checks, reports, Kader queue and follow-up, caregiver management, neighbor
+invitations and emergency screens. The login support link leads to Kader
+registration. A neighbor can review an invitation before confirming a decision.
+The outcome sheet requires selection and confirmation before saving. Opening
+emergency help alone does not log an outcome.
+
+The [UI tests](../app/test/stitch_ui_test.dart) and the rest of the Flutter
+suite passed (101 tests). Flutter analysis reported no issues. Checked all
+48 reference and app pairs in a local HTML gallery. At 390 × 884 the primary
+login and OTP buttons passed position and size checks. The gallery uses
+synthetic sessions. The app still displays account initials, live data, consent
+and access checks, real service fields and only available contacts. Some
+report, referral, history and offline controls differ from the static layouts.
+No claim of pixel equality or physical device verification.
+
+The Android ARM64 and Flutter Web release builds compiled from `main_cloud.dart`.
+The local APK is `com.nocturne.sigaplansia` 1.0.0+10. The development
+signing certificate matches build 8. All 45 bundled WebP files match their
+local source hashes. APK SHA-256
+`37bd24bcbd3b66042f794369fb557db6b800b9685e7243a263dd2aaedf210050`.
+Flutter warned that the current Firebase plugins still apply the Kotlin Gradle
+plugin. Review their built-in Kotlin support before upgrading Flutter.
+
+No deployment, live OTP request or production data change in this review.
+
+## 17 December 2026 · Website download for build 10
+
+Published [SigapLansia 1.0.0 build 10 for ARM64](https://sigaplansia.my.id/SigapLansia-1.0.0-10-stitch-arm64.apk)
+on the [website](https://sigaplansia.my.id/). The download panel shows
+24.5 MB and tells Kader users how to open registration from the sign-in page.
+The development signing certificate matches build 8. The previous versioned
+APKs for builds 6 and 8 remain available. The three unversioned APK aliases
+serve build 10.
+
+Codex checked the 29-file release manifest on Azure and switched the static
+site to the verified release. The previous release remains available for
+rollback. Both local and public browser checks passed. The public download
+matched the local APK byte count (24,504,030) and SHA-256
+`37bd24bcbd3b66042f794369fb557db6b800b9685e7243a263dd2aaedf210050`.
+The homepage, dashboard, API health endpoint and both older APK URLs returned
+HTTP 200. No backend change, phone installation or SMS request was made.
+
+## 18 December 2026 · Traccar Cloud and Android build 11
+
+**F1 · Access and release verification.** On 17 December Codex prepared
+[the SMS adapter](../functions/src/vps/traccar.ts), the provider-specific
+[consent and sign-in flow](../app/lib/src/access/sms_access.dart) and
+[private configuration](../deploy/configure_traccar.py). The team owner
+deferred activation overnight. On 18 December the owner supplied the new
+credential in a private terminal. Codex switched the Azure API and website to
+build 11 with the owner's approval. The previous releases remain available
+for rollback. The development-signed client requires consenting team testers
+and synthetic senior data.
+
+The Azure service creates and verifies the six-digit code. Traccar Cloud
+forwards it to the team SIM for delivery. The server issues a Firebase custom
+token after a valid verification. Kader-managed members retain the existing
+eligibility checks. Build 6 retains the proposal's Firebase Phone test path.
+The [runbook](VPS.md#traccar-cloud-and-firebase-custom-authentication)
+documents limits, privacy, migration and recovery.
+
+- Flutter analysis passed. 101 Flutter tests, 26 backend unit tests and
+  27 Firebase emulator tests passed. The emulator suite used simulated senders
+  and exercised first sign-in, blocked accounts, replay and concurrent requests.
+- Android and Flutter Web release builds succeeded. Android package name and
+  signing certificate matched build 10. The Flutter build still reports the
+  existing Kotlin Gradle plugin compatibility warning.
+- The Azure release passed the mocked gateway check, health check and
+  rejection of empty requests to both SMS endpoints. The 29-file website
+  manifest, dashboard and previous versioned APK URLs passed verification.
+- Local and public browser checks downloaded
+  [build 11](https://sigaplansia.my.id/SigapLansia-1.0.0-11-sim-arm64.apk).
+  Both matched 24,504,030 bytes and SHA-256
+  `493c7db096b59d457f0fe854403825ba068693f4a85c0585ba36ae0b72286ffb`.
+
+These checks did not send an SMS. Confirm receipt on a registered phone and
+the expected dashboard after login before claiming device verification.
+
+### SIM 1 selection on 18 December
+
+At the owner's request, Codex updated the Azure [Traccar sender](../functions/src/vps/traccar.ts)
+to request SIM 1 on each OTP using the [numeric slot value 0](https://www.traccar.org/http-sms-api/).
+All 26 backend tests and 27 Firebase emulator tests passed. An Azure simulation
+also verified one submission with slot 0. The activated API passed its HTTPS
+health check and rejected an empty code request. The website and APK remain
+on build 11. The automated SIM selection tests sent no real SMS.
+
+### SIM 1 handset trial and Azure memory protection
+
+The owner confirmed one SMS arrived from SIM 1. Two verification requests
+ended with HTTP 499 and the challenge closed. A later retry returned HTTP 400.
+Firebase showed no new sign-in for the trial. The app displayed a delivery
+error during verification. The first code cannot be reused.
+
+The server showed memory and disk pressure with about 43 MiB of the API
+in swap. These readings suggest a possible cause of the delay. They do not
+isolate the cause. With the owner's approval, Codex applied
+[80 MiB of best-effort protection](VPS.md#memory-protection-for-the-small-azure-vm)
+to the API only and kept the 384 MiB maximum. The test left the website, APK,
+other services and global swap settings unchanged.
+
+Three read-only probes each made one Firebase Auth lookup for a randomly
+generated missing UID and three scheduler document reads. They took 2,568,
+623 and 578 ms. Three public HTTPS health checks and three deliberately
+empty verification requests returned the expected 200 and 400 statuses
+in under a second each. No SMS was requested in these checks. A successful
+handset sign-in after the change remains unverified.
+
+## 18 December 2026 · Android build 12
+
+**Observed on build 11.** The owner later confirmed successful sign-in via the team SIM. Azure recorded successful verification and session reads. The API received no new device registration in that interval. We could not isolate the handset error without Android diagnostics.
+
+**Notification enrollment.** [DevicePush](../app/lib/src/access/device_push.dart) listens for refreshed Firebase tokens before the first token lookup. A newer token wins over an older lookup. After a failed check, the app schedules two retries after 3 and 12 seconds. Sign-out cancels pending retries. The dashboard distinguishes Android permission, token lookup and API registration failures. The app requires a positive registration response. OTP requests and the SIM 1 adapter stay unchanged.
+
+**Stitch screens 26–29 and 44.** [Registration](../app/lib/src/access/registration.dart) uses a calendar, labeled fields, two gender buttons, a living arrangement control and a locality field. Kader can select a senior and a relationship during caregiver registration. The directory shows linked names. Notifications show authorized account activity and an empty state. The app uses initials where no photo is available. Examples in the reference are test data only.
+
+**Data.** [The shared API](../functions/src/callables/access.ts) validates birth dates, calculates age in WIB and keeps the exact date in a server-only document. Only Kader in the authorized Posyandu receive it. Legacy entries retain their age and coordinates on unrelated edits. A location without a pin opens an address search when the user chooses Maps.
+
+**Checks.** Flutter analysis reported no issues. All 108 tests passed with the SIM flag. All 21 Stitch widget tests passed in a separate capture run. At a logical width of 390 px the Save Senior button starts at (24, 839), and Register Caregiver at (24, 735). Both measure 342 × 56. The 27 Node unit tests and 27 Firebase emulator integration tests passed. The tests used synthetic records. Codex assisted with implementation and testing. Handset delivery still requires team verification. No test SMS or push was sent to a physical phone during this update.
+
+**Release verification.** The ARM64 APK and Flutter Web release compiled. The Android package and development signing certificate match build 11. After owner approval, the Azure API and [build 12 download](https://sigaplansia.my.id/SigapLansia-1.0.0-12-arm64.apk) went live. The 29 website files passed manifest verification. The API health check succeeded and the dashboard and versioned downloads for builds 11 and 12 returned HTTP 200. Local and public browser checks passed. Both downloads matched the 24,635,338-byte APK with SHA-256 `a0d485fc48a3a05b9834aa8a803ddd95da1c68f070bd37f7d712702f8ed068bd`. At the time this entry was drafted, no Git commit or push had been made.
 
 ## Remaining daily targets (WIB, planned)
 
