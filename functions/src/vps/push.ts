@@ -85,7 +85,13 @@ export function pushDispatch(db: Firestore,
     for (const device of devices.docs) {
       try {
         await send({token: device.get("token"), notification: {title: "SigapLansia", body: message},
-          android: {ttl, notification: {tag}}});
+          android: {
+            ttl, priority: "high",
+            notification: {
+              tag, channelId: "sigaplansia_care", priority: "high",
+              defaultSound: true, defaultVibrateTimings: true,
+            },
+          }});
         accepted = true;
       } catch (err) {
         const code = (err as {code?: string}).code;

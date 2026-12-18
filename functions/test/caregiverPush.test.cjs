@@ -68,6 +68,13 @@ test('morning job recovers after FCM failure without re-sending an accepted remi
   }
   assert.equal(attempts.length,2);
   assert.equal(attempts[1].android.notification.tag,'reminder');
+  for (const {android} of attempts) {
+    assert.equal(android.priority, 'high');
+    assert.equal(android.notification.channelId, 'sigaplansia_care');
+    assert.equal(android.notification.priority, 'high');
+    assert.equal(android.notification.defaultSound, true);
+    assert.equal(android.notification.defaultVibrateTimings, true);
+  }
   assert.equal(rows.get('notifications/reminder_family_2030-03-01').push_status,'accepted');
 });
 
