@@ -1,6 +1,6 @@
 import { HttpsError } from "firebase-functions/v2/https";
 import type { DocumentData, Firestore, Transaction } from "firebase-admin/firestore";
-import { area } from "../domain";
+import { currentArea } from "../domain";
 
 export function jakartaDateKey(now = new Date()) {
   return new Date(now.getTime() + 7 * 3600000).toISOString().slice(0, 10);
@@ -39,7 +39,7 @@ export async function readHistories(db: Firestore, tx: Transaction, ids: string[
   const checks = await tx.getAll(...refs);
   for (const doc of checks) {
     const item = doc.data();
-    if (!item || item.posyandu_id !== area || doc.id !== `${item.elder_id}_${item.date_key}`) continue;
+    if (!item || item.posyandu_id !== currentArea() || doc.id !== `${item.elder_id}_${item.date_key}`) continue;
     const history = histories.get(item.elder_id) ?? [];
     history.push(projectCheck(item));
     histories.set(item.elder_id, history);

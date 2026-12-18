@@ -1,7 +1,10 @@
+import {area, inArea} from "../domain";
 import {createServer, IncomingMessage, ServerResponse} from "node:http";
 import {getAuth, DecodedIdToken} from "firebase-admin/auth";
 import {HttpsError} from "firebase-functions/v2/https";
 import type {Request} from "../callables/access";
+import type {SmsLogin} from "./sms";
+import type {AdminApi} from "./admin";
 
 export type Route = {run: (request: Request) => unknown};
 export type Routes = ReadonlyMap<string, Route>;
@@ -16,7 +19,7 @@ export function webOrigins(value = "") {
   return allowed;
 }
 
-async function verifiedUser(req: IncomingMessage) {
+async function verifiedUser(req: IncomingMessage, sms?: SmsLogin) {
   const rawToken = req.headers.authorization?.match(/^Bearer ([^\s]+)$/i)?.[1];
   if (!rawToken) throw new HttpsError("unauthenticated", "Sign in first.");
   let token: DecodedIdToken;
@@ -30,7 +33,7 @@ async function verifiedUser(req: IncomingMessage) {
     }
     throw error;
   }
-  if (token.firebase?.sign_in_provider !== "phone" || !token.phone_number) {
+  if (!token.phone_number || (token.firebase?.sign_in_provider !== "phone" && !sms?.accepts(token))) {
     throw new HttpsError("permission-denied", "Phone authentication required.");
   }
   return {uid: token.uid, token, rawToken};
@@ -61,13 +64,18 @@ function reply(res: ServerResponse, status: number, body: unknown) {
   res.end(JSON.stringify(body));
 }
 
-export function apiServer(routes: Routes, origins: Set<string>) {
+export function apiServer(routes: Routes, origins: Set<string>, sms?: SmsLogin, admin?: AdminApi) {
   const server = createServer({requestTimeout: 20000, headersTimeout: 10000}, async (req, res) => {
     try {
       if (req.url === "/healthz" && req.method === "GET") return reply(res, 200, {ok: true});
+      if (req.url === "/dashboard/api" && admin && req.method === "POST") {
+        const result = await admin(req, res, await parseData(req));
+        return reply(res, 200, {result});
+      }
       const name = req.url?.match(/^\/v1\/([a-zA-Z]+)$/)?.[1];
       const route = name && routes.get(name);
-      if (!route) throw new HttpsError("not-found", "Unknown operation.");
+      const login = name === "requestSms" ? sms?.request : name === "verifySms" ? sms?.verify : undefined;
+      if (!route && !login) throw new HttpsError("not-found", "Unknown operation.");
       const origin = req.headers.origin;
       if (origin) {
         if (!origins.has(origin)) throw new HttpsError("permission-denied", "Web origin not allowed.");
@@ -81,9 +89,16 @@ export function apiServer(routes: Routes, origins: Set<string>) {
         }
       }
       if (req.method !== "POST") throw new HttpsError("invalid-argument", "Use POST.");
-      const auth = await verifiedUser(req);
+      if (login) {
+        if (req.headers.authorization) throw new HttpsError("invalid-argument", "Unexpected credentials.");
+        const result = await login(await parseData(req));
+        return reply(res, 200, {result});
+      }
+      if (!route) throw new HttpsError("not-found", "Unknown operation.");
+      const auth = await verifiedUser(req, sms);
       const data = await parseData(req);
-      const result = await route.run({auth, data, acceptsStreaming: false, rawRequest: req as Request["rawRequest"]});
+      const result = await inArea(auth.token.posyandu_id ?? area, () =>
+        route.run({auth, data, acceptsStreaming: false, rawRequest: req as Request["rawRequest"]}));
       reply(res, 200, {result});
     } catch (err) {
       if (!(err instanceof HttpsError)) console.error("API operation failed", (err as {code?: string})?.code ?? "unknown");

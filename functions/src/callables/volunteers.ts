@@ -1,6 +1,6 @@
 import { FieldValue, getFirestore, Transaction } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
-import { area, field } from "../domain";
+import { currentArea, field } from "../domain";
 import { areaElder, cadreActor, documentId, member, Request } from "./access";
 
 const db = getFirestore();
@@ -16,7 +16,7 @@ async function volunteer(tx: Transaction, id: unknown) {
   if (
     !user ||
     user.uid !== ref.id ||
-    user.posyandu_id !== area ||
+    user.posyandu_id !== currentArea() ||
     user.role !== "neighbor" ||
     !["active", "pending_activation"].includes(user.account_status)
   )
@@ -68,7 +68,7 @@ export const sendVolunteerInvitation = onCall((request: Request) =>
       volunteer_uid: ref.id,
       elder_id: elder.id,
       elder_name: elder.get("full_name"),
-      posyandu_id: area,
+      posyandu_id: currentArea(),
       cadre_uid: actor.uid,
       distance_meters: 120, // Synthetic demo value. No device location is collected.
       inviter: actor.name,
@@ -85,7 +85,7 @@ export const respondVolunteerInvitation = onCall((request: Request) =>
     if (!active || data.role !== "neighbor" || data.verification_status !== "verified") throw denied();
     const doc = invitations.doc(documentId(request.data?.invitation_id));
     const invitation = (await tx.get(doc)).data();
-    if (!invitation || invitation.posyandu_id !== area || invitation.volunteer_uid !== uid) throw denied();
+    if (!invitation || invitation.posyandu_id !== currentArea() || invitation.volunteer_uid !== uid) throw denied();
     if (invitation.status !== "pending") throw unavailable();
     const choice = field(request.data.response, "response", 12);
     if (!["accept", "decline"].includes(choice))
@@ -118,7 +118,7 @@ export const cancelVolunteerInvitation = onCall((request: Request) =>
     const actor = await cadreActor(tx, request);
     const ref = invitations.doc(documentId(request.data?.invitation_id));
     const item = (await tx.get(ref)).data();
-    if (!item || item.posyandu_id !== area || item.status !== "pending") throw unavailable();
+    if (!item || item.posyandu_id !== currentArea() || item.status !== "pending") throw unavailable();
     refresh(tx, item.volunteer_uid);
     tx.update(ref, {
       status: "cancelled",
@@ -137,7 +137,7 @@ export const unlinkVolunteer = onCall((request: Request) =>
     if (elder.get("assigned_volunteer_uid") !== uid) throw unavailable();
     const ref = db.doc("users/" + uid);
     const user = (await tx.get(ref)).data();
-    if (user?.role !== "neighbor" || user.posyandu_id !== area) throw denied();
+    if (user?.role !== "neighbor" || user.posyandu_id !== currentArea()) throw denied();
     const linked = await tx.get(
       db.collection("elders").where("assigned_volunteer_uid", "==", uid).where("active", "==", true),
     );

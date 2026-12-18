@@ -5,9 +5,9 @@ const {startVps} = require('../lib/vps/runtime');
 startVps(true);
 const {getFirestore, Timestamp} = require('firebase-admin/firestore');
 const {getAuth} = require('firebase-admin/auth');
-const {requireDemo} = require('../lib/domain');
+const {requireDemo, inArea} = require('../lib/domain');
 const {apiServer, webOrigins} = require('../lib/vps/http');
-const {routes} = require('../lib/vps/routes');
+const {routes, withCaregiverPush} = require('../lib/vps/routes');
 const {provision} = require('../lib/vps/provision');
 const {pushDispatch} = require('../lib/vps/push');
 const {runJob} = require('../lib/jobs/schedule');
@@ -16,8 +16,8 @@ const {jakartaDateKey} = require('../lib/engines/sevenDaySummary');
 const db = getFirestore();
 const server = apiServer(routes, webOrigins('https://demo.example.org'));
 const auth = 'http://127.0.0.1:19199';
-const phones = {SIGAP_FAMILY_PHONE:'+16505550101', SIGAP_NEIGHBOR_PHONE:'+16505550102',
-  SIGAP_KADER_PHONE:'+16505550103', SIGAP_PUSKESMAS_PHONE:'+16505550104'};
+const phones = {SIGAP_FAMILY_PHONE:'+6281000000101', SIGAP_NEIGHBOR_PHONE:'+6281000000102',
+  SIGAP_KADER_PHONE:'+6281000000103', SIGAP_PUSKESMAS_PHONE:'+6281000000104'};
 let base, family, cadre, neighbor, nurse;
 const post = async (url, body) => (await fetch(url, {
   method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body),
@@ -63,7 +63,7 @@ test('loopback API, CORS, credential checks and separation from demo tools', asy
   await call(null,'getSession',{},401);
   await call('invalid','getSession',{},401);
   await call(family,'getSession',[],400);
-  await call(await login('+16505550109'),'getSession',{},403);
+  await call(await login('+6281000000109'),'getSession',{},403);
   for (const [origin,status] of [['https://demo.example.org',204],['https://other.example.org',403]]) {
     const r = await fetch(base+'/v1/getSession', {method:'OPTIONS',headers:{Origin:origin}});
     assert.equal(r.status,status);
@@ -86,6 +86,8 @@ test('consent, operator provisioning, role scoping and cheap session refresh', a
   await provision(phones);
   await call(neighbor,'updatePushDevice',device,403);
   await assert.rejects(provision({SIGAP_KADER_PHONE:phones.SIGAP_FAMILY_PHONE}));
+  await assert.rejects(provision({SIGAP_KADER_PHONE:'+6281000000109'}));
+  await assert.rejects(provision({SIGAP_KADER_PHONE:'+16505550103'}));
   const {elders,revision} = await call(family,'getSession');
   assert.deepEqual(elders.map(e=>e.id),['pilot_family']);
   assert.equal((await call(family,'getSession',{if_revision:revision})).unchanged,true);
@@ -125,7 +127,7 @@ test('reminders, missed sweep, mocked push, retry and claim ownership', async ()
   const dispatch = pushDispatch(db, async ({notification}) => { messages.push(notification.body);return 'fake'; });
   const device = {enabled:true,token:'synthetic-device-token-padding-123456'};
   await call(cadre,'updatePushDevice',device);
-  await runJob(db,'morning',new Date(),dispatch);
+  await runJob(db,'morning',new Date(jakartaDateKey()+'T08:30:00+07:00'),dispatch);
   assert.equal((await call(neighbor,'getSession')).reminder,true);
   for (const job of ['sweep','sweep','retry','retry']) await runJob(db,job,new Date(),dispatch);
   const {alerts} = await call(cadre,'getSession');
@@ -256,4 +258,294 @@ test('revoked access applies on the next request', async () => {
   await call(family,'getSession',{if_revision:revision},403);
   await getAuth().updateUser(profile.uid,{disabled:true});
   await call(family,'getSession',{},401);
+});
+
+const newKader = {name:'Ayu',posyandu_name:'Posyandu A',locality:'Kelurahan A',consent:true};
+const senior = {full_name:'Sari',gender:'female',age:70,address:'Jalan A',lives_alone:true,latitude:-7.8,longitude:110.3};
+const activate = {confirmed:true,consent:true};
+async function signup(number, data = newKader) {
+  const otpSession = await login(number);
+  await call(otpSession,'registerCadre',data);
+  // Reload claims, as the client does after enrollment.
+  return login(number);
+}
+test('Kader enrollment is scoped to the verified phone and an empty Posyandu, even with a duplicate name', async () => {
+  const unregistered = await login('+6281000000201');
+  await call(unregistered,'getSession',{},403);
+  await call(unregistered,'registerCadre',{...newKader,role:'puskesmas'},400);
+  await call(unregistered,'registerCadre',{...newKader,posyandu_id:'other'},400);
+  await call(unregistered,'registerCadre',{...newKader,consent:false},400);
+  await call(cadre,'registerCadre',newKader,400);
+  await call(cadre,'registerCaregiver',{name:'Neighbor',type:'neighbor',phone:'+6281000000201'},400);
+  const [left,right] = await Promise.all(['+6281000000201','+6281000000202'].map(num=>signup(num)));
+  const session = await call(left,'getSession');
+  assert.equal(session.profile.owner,true);
+  assert.equal(session.profile.posyandu_name,newKader.posyandu_name);
+  assert.deepEqual(session.elders,[]);
+  await call(left,'registerCadre',newKader,409);
+  const {id} = await call(left,'saveElder',senior);
+  await call(right,'saveElder',{...senior,elder_id:id},403);
+  const [own, other] = await Promise.all([call(left,'getSession'),call(right,'getSession')]);
+  assert.deepEqual(own.elders.map(e=>e.id),[id]);
+  assert.deepEqual(other.elders,[]);
+  const {code} = await call(left,'inviteCadre',{phone:'+6281000000203'});
+  const signupWithCode = {name:'Rekan', invitation:code, consent:true};
+  await call(await login('+6281000000204'),'registerCadre',signupWithCode,400);
+  const colleague = await signup('+6281000000203',signupWithCode);
+  const joined = await call(colleague,'getSession');
+  assert.equal(joined.profile.owner,false);
+  assert.deepEqual(joined.elders.map(e=>e.id),[id]);
+  await call(colleague,'inviteCadre',{phone:'+6281000000205'},400);
+  assert.ok((await db.collection('cadre_invitations').get()).docs.some(d=>d.get('used_at')));
+});
+
+test('Only local Kader can manage accounts. Pauses override existing tokens and consent must precede referrals', async () => {
+  const left = await signup('+6281000000211');
+  const right = await signup('+6281000000212');
+  const form = {full_name:senior.full_name, gender:senior.gender, address:senior.address,
+    birth_date:'1952-05-14', location:'RW 09, Gedongkiwo', lives_alone:true};
+  await call(left,'saveElder',{...form, birth_date:'1952-02-30'},400);
+  await call(left,'saveElder',{...form, latitude:0},400);
+  const {id:elder_id} = await call(left,'saveElder',form);
+  const row = (await call(left,'getSession')).elders[0];
+  assert.equal(row.birth_date,form.birth_date);
+  assert.equal(row.location,form.location);
+  assert.equal(row.latitude,null);
+  assert.equal(row.longitude,null);
+  assert.equal((await db.doc('elders/'+elder_id).get()).get('birth_date'),undefined);
+  await call(right,'saveElder',{...form,elder_id,birth_date:'1951-02-25'},403);
+  await call(left,'saveElder',{...form,elder_id,birth_date:'1953-05-14'});
+  assert.equal((await call(left,'getSession')).elders[0].age,row.age-1);
+  const caregiver = {name:'Dina',phone:'+6281000000213',type:'family',elder_id,relationship:'Child'};
+  await call(left,'registerCaregiver',caregiver);
+  const user = await login(caregiver.phone);
+  await call(user,'registerCadre',newKader,409);
+  assert.deepEqual((await call(user,'getSession')).elders,[]);
+  await call(user,'activateMyAccount',activate);
+  const linked = (await call(user,'getSession')).elders[0];
+  assert.equal(linked.birth_date,undefined);
+  assert.equal(linked.family_uid,undefined);
+  const directory = await call(left,'getSession');
+  assert.equal(directory.elders[0].family_uid,directory.managed.find(m=>m.role==='family').uid);
+  assert.equal(linked.age,row.age-1);
+  const clinic = {name:'Rina',phone:'+6281000000214',clinic_name:'Puskesmas A'};
+  await call(user,'registerClinic',clinic,403);
+  await call(right,'registerClinic',{...clinic,phone:caregiver.phone},409);
+  await call(left,'registerClinic',clinic);
+  await call(left,'registerClinic',{...clinic,phone:'+6281000000215'},400);
+  const staff = await login(clinic.phone);
+  const clinicSession = await call(staff,'getSession');
+  assert.equal(clinicSession.profile.role,'puskesmas');
+  assert.equal(clinicSession.profile.clinic_name,clinic.clinic_name);
+  assert.equal(clinicSession.profile.active,false);
+  const members = (await call(left,'getSession')).managed;
+  assert.equal(members.length,2);
+  assert.deepEqual((await call(right,'getSession')).managed,[]);
+  const uid = members.find(m=>m.role==='puskesmas').uid;
+  const disable = {uid,enabled:false};
+  await call(right,'setManagedAccess',disable,400);
+  await call(user,'setManagedAccess',disable,400);
+  await call(left,'setManagedAccess',disable);
+  await call(staff,'getSession',{},403);
+  await call(left,'setManagedAccess',{uid,enabled:true});
+  assert.equal((await call(staff,'getSession')).profile.active,false);
+  const {complaint_id} = await call(user,'submitComplaint',{submission_id:'report2',elder_id,
+    category:'other',onset_label:'Today',symptom_summary:'A synthetic observation.'});
+  const notes = 'An example observation for follow-up.';
+  await call(left,'followUpComplaint',{complaint_id,notes,home_visit:false});
+  await call(left,'referComplaint',{complaint_id,reason:notes},400);
+  await call(staff,'activateMyAccount',activate);
+  await call(left,'referComplaint',{complaint_id,reason:notes});
+  const inbox = await call(staff,'getSession');
+  assert.deepEqual(inbox.elders,[]);
+  assert.deepEqual(inbox.referrals.map(r=>r.id),[complaint_id]);
+  await call(nurse,'replyToReferral',{complaint_id,reply:'contact'},403);
+  await call(staff,'replyToReferral',{complaint_id,reply:'contact'});
+  const caregiverUid = members.find(m=>m.role==='family').uid;
+  const session = await call(user,'getSession');
+  await call(left,'setManagedAccess',{uid:caregiverUid,enabled:false});
+  await call(user,'getSession',{if_revision:session.revision},403);
+  await call(left,'setManagedAccess',{uid:caregiverUid,enabled:true});
+  assert.equal((await call(user,'getSession')).elders[0].id,elder_id);
+});
+
+test('Expired invitations are rejected and scheduled follow-up stays in the owning Posyandu', async () => {
+  const owner = await signup('+6281000000221');
+  const peer = await signup('+6281000000222');
+  const phone = '+6281000000223';
+  const {code} = await call(owner,'inviteCadre',{phone});
+  const ownerId = (await call(owner,'getSession')).profile.uid;
+  const invites = await db.collection('cadre_invitations').where('created_by_uid','==',ownerId).get();
+  assert.equal(invites.size,1);
+  await invites.docs[0].ref.update({expires_at:Timestamp.fromMillis(Date.now()-1000)});
+  const expired = await login(phone);
+  await call(expired,'registerCadre',{name:'Rini',invitation:code,consent:true},400);
+  await call(expired,'getSession',{},403);
+  const {id} = await call(owner,'saveElder',senior);
+  const nextDay = jakartaDateKey(new Date(Date.now()+86400000));
+  const deliveries = [];
+  const tick = scheduler(db,async (key, recipient) => {
+    deliveries.push({key,recipient});
+    return {accepted:true};
+  });
+  await tick(new Date(nextDay+'T16:00:00+07:00'));
+  const [left,right] = await Promise.all([call(owner,'getSession'),call(peer,'getSession')]);
+  assert.equal(left.alerts.length,1);
+  assert.equal(left.alerts[0].elder_id,id);
+  assert.deepEqual(right.alerts,[]);
+  assert.deepEqual(deliveries.filter(row=>row.key===left.alerts[0].id),[{key:left.alerts[0].id,recipient:ownerId}]);
+});
+
+// The HTTP API, Firestore transactions and retry jobs are real. Only the
+// final FCM transport is replaced, so the suite cannot notify a device.
+async function notificationFixture(index, {device = true} = {}) {
+  const owner = await signup('+628100000055' + index);
+  const {id: elder_id} = await call(owner, 'saveElder', senior);
+  const phone = '+628100000056' + index;
+  await call(owner, 'registerCaregiver', {name:'Sample', phone, type:'family', elder_id, relationship:'Family'});
+  const carer = await login(phone);
+  await call(carer, 'activateMyAccount', activate);
+  const {uid} = (await call(carer, 'getSession')).profile;
+  const site = (await db.doc('users/' + uid).get()).get('posyandu_id');
+  const token = 'synthetic-caregiver-not-a-real-token-' + index;
+  const enroll = () => call(carer, 'updatePushDevice', {enabled:true, token});
+  if (device) await enroll();
+  const day = jakartaDateKey();
+  const at = time => new Date(day + 'T' + time + ':00+07:00');
+  const job = (name, time, dispatch) => inArea(site, () => runJob(db, name, at(time), dispatch));
+  const rows = async () => (await db.collection('notifications').where('recipient','==',uid).get()).docs;
+  const reminder = db.doc('notifications/reminder_' + uid + '_' + day);
+  return {owner, elder_id, carer, uid, site, token, enroll, day, job, rows, reminder};
+}
+
+test('08:30 WIB retries a failed send once, including concurrent workers and a replayed morning job', async () => {
+  const {job, reminder, token, carer, rows} = await notificationFixture(1);
+  const attempts = [];
+  const dispatch = pushDispatch(db, async message => {
+    attempts.push(message);
+    if (attempts.length === 1) throw Object.assign(new Error('offline'), {code:'messaging/server-unavailable'});
+    return 'accepted';
+  });
+  await job('morning','08:30',dispatch);
+  assert.equal((await reminder.get()).get('push_status'),'pending');
+  assert.equal((await call(carer,'getSession')).reminder,true);
+  await job('retry','08:30',dispatch);
+  assert.equal(attempts.length,1);
+  await Promise.all([job('retry','08:35',dispatch),job('retry','08:35',dispatch)]);
+  await job('morning','08:40',dispatch);
+  assert.equal(attempts.length,2);
+  assert.ok(attempts.every(m => m.token === token && m.android.notification.tag === 'reminder'));
+  const [row] = await rows();
+  assert.equal(row.get('push_attempts'),2);
+  assert.equal(row.get('push_status'),'accepted');
+  assert.equal(row.get('queue_area'),undefined);
+  assert.equal((await rows()).length,1);
+});
+
+test('stop morning attempts when checked, expired, or after three failures', async () => {
+  for (const [id,status] of [[2,'cancelled'],[3,'expired'],[4,'failed']]) {
+    const {job, reminder, carer, elder_id, day} = await notificationFixture(id);
+    let count = 0;
+    const dispatch = pushDispatch(db, async () => { count++; throw new Error('simulated outage'); });
+    await job('morning',id === 3 ? '15:59' : '08:30',dispatch);
+    if (id === 2) {
+      await call(carer,'submitDailyCheck',{elder_id,date_key:day,submission_id:'dailyBeforeRetry',
+        medication_taken:true,nutrition_status:'ate_well',daily_condition:'normal'});
+      assert.equal((await call(carer,'getSession')).reminder,false);
+    }
+    const times = id === 3 ? ['16:00','16:05'] : ['08:35','08:40','08:45','09:00'];
+    for (const time of times) await job('retry',time,dispatch);
+    const row = await reminder.get();
+    assert.equal(row.get('push_status'),status);
+    assert.equal(row.get('queue_area'),undefined);
+    assert.equal(count,id === 4 ? 3 : 1);
+  }
+});
+
+test('unreachable stays open, one final result goes only to the assigned Caregiver despite replay', async () => {
+  const {job, owner, token, rows, site} = await notificationFixture(5);
+  const messages = [];
+  const dispatch = pushDispatch(db, async message => { messages.push(message); return 'ok'; });
+  await job('sweep','16:00',dispatch);
+  const alert_id = (await call(owner,'getSession')).alerts[0].id;
+  await call(owner,'acknowledgeMissedAlert',{alert_id});
+  const log = {alert_id,follow_up_method:'phone_call',follow_up_notes:'Synthetic private note.'};
+  await call(owner,'resolveMissedAlert',{...log,submission_id:'attempt01',outcome:'unreachable'});
+  assert.equal((await rows()).length,0);
+  const data = {...log,submission_id:'attempt02',outcome:'resolved_safe'};
+  const action = withCaregiverPush(dispatch).get('resolveMissedAlert');
+  const decoded = await getAuth().verifyIdToken(owner);
+  const req = {auth:{uid:decoded.uid,token:decoded},data};
+  await inArea(site, () => action.run(req));
+  await call(owner,'resolveMissedAlert',data);
+  for (let i=0; i<60 && (await rows())[0]?.get('push_status') !== 'accepted'; i++) {
+    await new Promise(resolve => setTimeout(resolve,50));
+  }
+  assert.equal((await rows())[0]?.get('push_status'),'accepted','immediate dispatch after commit');
+  await job('retry','16:10',dispatch);
+  assert.equal((await rows()).length,1);
+  assert.equal(messages.length,1);
+  assert.equal(messages[0].token,token);
+  assert.match(messages[0].notification.body,/completed a follow-up/);
+  assert.doesNotMatch(JSON.stringify(messages[0]),/Sari|Synthetic private|resolved_safe/);
+});
+
+test('report changes resume on device registration and stop if the assignment is revoked', async () => {
+  const {job, owner, carer, elder_id, token, rows, enroll} = await notificationFixture(6,{device:false});
+  const messages = [];
+  const dispatch = pushDispatch(db, async message => { messages.push(message); return 'ok'; });
+  const {complaint_id} = await call(carer,'submitComplaint',{submission_id:'report01',elder_id,
+    category:'other',onset_label:'Today',symptom_summary:'Private observation.'});
+  const data = {complaint_id,notes:'Synthetic private notes.',home_visit:false};
+  await call(owner,'followUpComplaint',data);
+  await call(owner,'followUpComplaint',data);
+  await job('retry','10:00',dispatch);
+  assert.equal((await rows())[0].get('last_push_error'),'no-device');
+  await enroll();
+  await job('retry','10:05',dispatch);
+  assert.equal(messages.length,1);
+  assert.equal(messages[0].token,token);
+  assert.match(messages[0].notification.body,/updated a report/);
+  assert.equal((await rows())[0].get('push_attempts'),2);
+  await call(owner,'resolveComplaint',data);
+  await call(owner,'resolveComplaint',data);
+  const failed = pushDispatch(db, async () => {throw new Error('temporary outage');});
+  await job('retry','10:10',failed);
+  await db.doc('elders/' + elder_id).update({assigned_caregiver_uid:null});
+  await job('retry','10:15',dispatch);
+  const results = await rows();
+  assert.equal(results.length,2);
+  assert.equal(results.find(r=>r.get('kind')==='closed').get('push_status'),'cancelled');
+  assert.equal(messages.length,1);
+});
+
+test('a token registered during a no-device attempt is picked up by the next retry', async () => {
+  const {job,enroll,token,reminder} = await notificationFixture(7,{device:false});
+  await job('morning','08:30',async () => {
+    await enroll();
+    return {accepted:false,transient:false,reason:'no-device'};
+  });
+  assert.equal((await reminder.get()).get('push_status'),'pending');
+  const messages = [];
+  const send = pushDispatch(db,async m=>{messages.push(m); return 'ok';});
+  await job('retry','08:35',send);
+  await job('retry','08:40',send);
+  assert.equal(messages.length,1);
+  assert.equal(messages[0].token,token);
+  assert.equal((await reminder.get()).get('push_attempts'),2);
+});
+
+test('an obsolete token is removed and an eligible replacement resumes only unexpired work', async () => {
+  const {job,carer,reminder,token} = await notificationFixture(8);
+  await job('morning','08:30',pushDispatch(db,async () => {
+    throw Object.assign(new Error('obsolete'),{code:'messaging/registration-token-not-registered'});
+  }));
+  assert.equal((await db.collection('push_devices').where('token','==',token).get()).size,0);
+  assert.equal((await reminder.get()).get('last_push_error'),'no-device');
+  await reminder.update({expires_at:Timestamp.fromMillis(0)});
+  await call(carer,'updatePushDevice',{enabled:true,token:token+'-replacement'});
+  assert.equal((await reminder.get()).get('push_status'),'expired');
+  let count = 0;
+  await job('retry','08:35',async ()=>{count++;return {accepted:true};});
+  assert.equal(count,0);
 });

@@ -1,7 +1,7 @@
 import {createHash} from "node:crypto";
 import {DocumentData, FieldValue, Firestore, Timestamp, Transaction} from "firebase-admin/firestore";
 import {HttpsError} from "firebase-functions/v2/https";
-import {area, field} from "../domain";
+import {currentArea, isPilotArea, field} from "../domain";
 
 export type Actor = {uid: string; name: string; role: string};
 export type Payload = Record<string, unknown>;
@@ -34,11 +34,11 @@ export function newComplaint(id: string, elder: DocumentData, actor: Actor,
   fields: ReturnType<typeof complaintFields>, alertId: string | null) {
   const now = FieldValue.serverTimestamp();
   return {
-    complaint_id: id, elder_id: elder.elder_id, elder_name: elder.full_name, posyandu_id: area,
+    complaint_id: id, elder_id: elder.elder_id, elder_name: elder.full_name, posyandu_id: currentArea(),
     reporter_uid: actor.uid, reporter_name: actor.name, source_alert_id: alertId,
     cadre_uid: alertId ? actor.uid : elder.assigned_cadre_uid, nurse_uid: null,
     ...fields, status: "pending_review", cadre_notes: null, home_visit_logged: false,
-    resolution_notes: null, referral_context: null, nurse_notes: null, is_simulated_referral: true,
+    resolution_notes: null, referral_context: null, nurse_notes: null, is_simulated_referral: isPilotArea(),
     timeline: [
       event(actor, "submitted", fields.symptom_summary),
       event({uid: "system", name: "SigapLansia", role: "system"}, "pending_review", "Added to the Kader inbox."),
@@ -50,7 +50,7 @@ export function newComplaint(id: string, elder: DocumentData, actor: Actor,
 export async function readComplaints(db: Firestore, tx: Transaction, ids: string[]) {
   const reports = [];
   for (let i = 0; i < ids.length; i += 30) {
-    const rows = await tx.get(db.collection("complaints").where("posyandu_id", "==", area)
+    const rows = await tx.get(db.collection("complaints").where("posyandu_id", "==", currentArea())
       .where("elder_id", "in", ids.slice(i, i + 30)));
     for (const row of rows.docs) {
       const data = row.data();

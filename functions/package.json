@@ -7,7 +7,7 @@
     "build": "tsc",
     "start": "node lib/vps/server.js",
     "provision": "node lib/vps/provision.js",
-    "vps-test": "node --test test/vps.integration.cjs",
+    "vps-test": "node --test --test-concurrency=1 test/vps.integration.cjs test/sms.integration.cjs",
     "pack:vps": "npm run build && node ../deploy/pack.cjs",
     "test": "node --test test/*.test.cjs",
     "seed": "node lib/seed/gedongkiwoSeedData.js",

@@ -1,8 +1,21 @@
+import {AsyncLocalStorage} from "node:async_hooks";
 import { HttpsError } from "firebase-functions/v2/https";
 
 export const area = "posyandu_melati_gedongkiwo";
+// Only the trusted API boundary and the scheduler establish an area.
+// Never read a tenant identifier from a request body.
+const workspace = new AsyncLocalStorage<string>();
+export function currentArea() { return workspace.getStore() ?? area; }
+export function inArea<T>(id: unknown, work: () => T): T {
+  if (typeof id !== "string" || (id !== area && !/^pos_[a-zA-Z0-9]{20}$/.test(id))) {
+    throw new HttpsError("permission-denied", "Invalid Posyandu.");
+  }
+  return workspace.run(id, work);
+}
+export function isPilotArea() { return currentArea() === area; }
+export function clinicRole() { return isPilotArea() ? "nurse_simulated" : "puskesmas"; }
 export const demoProject = "demo-sigaplansia";
-export const roles = ["family", "neighbor", "cadre", "nurse_simulated"] as const;
+export const roles = ["family", "neighbor", "cadre", "nurse_simulated", "puskesmas"] as const;
 export type Role = typeof roles[number];
 
 export function requireDemo() {
@@ -30,8 +43,16 @@ export function phoneNumber(value: unknown) {
   return digits;
 }
 
-export function elderFields(input: Record<string, unknown>) {
-  const age = input.age;
+export function ageOn(birth: unknown, today: string) {
+  if (typeof birth !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(birth) ||
+      !Number.isFinite(Date.parse(birth)) || new Date(birth).toISOString().slice(0, 10) !== birth) {
+    throw new HttpsError("invalid-argument", "Check the date of birth.");
+  }
+  return Number(today.slice(0, 4)) - Number(birth.slice(0, 4)) - Number(today.slice(5) < birth.slice(5));
+}
+
+export function elderFields(input: Record<string, unknown>, today?: string) {
+  const age = input.birth_date !== undefined && today ? ageOn(input.birth_date, today) : input.age;
   const gender = input.gender;
   if (typeof age !== "number" || !Number.isInteger(age) || age < 1 || age > 120 ||
       !["female", "male"].includes(String(gender)) || typeof gender !== "string" ||
@@ -42,6 +63,7 @@ export function elderFields(input: Record<string, unknown>) {
     full_name: field(input.full_name, "name"),
     age, gender,
     address: field(input.address, "address", 200),
+    ...(input.location !== undefined ? {location: field(input.location, "location", 200)} : {}),
     lives_alone: input.lives_alone,
   };
 }

@@ -1,5 +1,5 @@
 import { Firestore, Timestamp } from "firebase-admin/firestore";
-import { area, requireDemo } from "../domain";
+import { currentArea, requireDemo } from "../domain";
 import { requireBackend } from "../vps/runtime";
 
 export type Result = {accepted: true} | {
@@ -36,14 +36,15 @@ export function finishPush(attempt: number, result: Result, now: number, expiry:
     next_retry_at: Timestamp.fromMillis(Math.min(expiry, now + delay))};
 }
 
-export type Dispatch = (id: string, recipient: string, message: string) => Promise<Result>;
+export type Dispatch = (id: string, recipient: string, message: string,
+  delivery?: {kind: "reminder" | "result"; remaining: number}) => Promise<Result>;
 
 export function localDispatch(db: Firestore): Dispatch {
   return async (id, recipient, message) => {
     requireDemo();
     if (!recipient) return {accepted: false, transient: false};
     const profile = await db.doc("users/" + recipient).get();
-    if (!profile.exists || profile.get("posyandu_id") !== area || profile.get("account_status") !== "active" ||
+    if (!profile.exists || profile.get("posyandu_id") !== currentArea() || profile.get("account_status") !== "active" ||
         !profile.get("consent_accepted_at") || (profile.get("role") === "neighbor" &&
         profile.get("verification_status") !== "verified")) return {accepted: false, transient: false};
     const ref = db.collection("demo_notifications").doc(id);
@@ -58,11 +59,11 @@ export function localDispatch(db: Firestore): Dispatch {
 
 export async function retrySweep(db: Firestore, dispatch: Dispatch, clock = Date.now) {
   requireBackend();
-  const queue = await db.collection("alerts").where("push_status", "in", ["pending", "sending"]).get();
+  const queue = await db.collection("alerts").where("posyandu_id", "==", currentArea()).where("push_status", "in", ["pending", "sending"]).get();
   for (const doc of queue.docs) {
     const claim = await db.runTransaction(async tx => {
       const data = (await tx.get(doc.ref)).data();
-      if (!data || data.posyandu_id !== area || data.resolved || data.status !== "open") return;
+      if (!data || data.posyandu_id !== currentArea() || data.resolved || data.status !== "open") return;
       const changes = claimPush(data as State, clock());
       if (!changes) return;
       tx.update(doc.ref, changes);

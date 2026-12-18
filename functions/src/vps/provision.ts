@@ -3,24 +3,25 @@ import {FieldValue, GeoPoint, getFirestore} from "firebase-admin/firestore";
 import {area, Role} from "../domain";
 import {isVps, startVps} from "./runtime";
 
-const slots: [Role, string, string][] = [
-  ["family", "SIGAP_FAMILY_PHONE", "Ratna Sari"],
-  ["neighbor", "SIGAP_NEIGHBOR_PHONE", "Bima Pratama"],
-  ["cadre", "SIGAP_KADER_PHONE", "Dewi Kartika"],
-  ["nurse_simulated", "SIGAP_PUSKESMAS_PHONE", "Budi Santoso"],
+const slots: [Role, string, string, string][] = [
+  ["family", "SIGAP_FAMILY_PHONE", "Ratna Sari", "+6281000000101"],
+  ["neighbor", "SIGAP_NEIGHBOR_PHONE", "Bima Pratama", "+6281000000102"],
+  ["cadre", "SIGAP_KADER_PHONE", "Dewi Kartika", "+6281000000103"],
+  ["nurse_simulated", "SIGAP_PUSKESMAS_PHONE", "Budi Santoso", "+6281000000104"],
 ];
 
 // Operator-only, additive bootstrap. Never take a role, UID or code from a client.
 export async function provision(env: NodeJS.ProcessEnv) {
   if (!isVps()) throw new Error("A configured VPS runtime is required.");
   const requested = slots.filter(([, key]) => !!env[key]);
-  const phones = requested.map(([, key]) => env[key]!);
-  if (!requested.length || phones.some(value => !/^\+165055501\d{2}$/.test(value)) ||
-      new Set(phones).size !== phones.length) throw new Error("Use distinct reserved test numbers.");
+  // The same four Firebase test identities are shown in the Android pilot.
+  // A changed environment file must not silently swap their roles.
+  if (!requested.length || requested.some(([, key, , phone]) => env[key] !== phone)) {
+    throw new Error("Use the configured Indonesian test number for each role.");
+  }
   const db = getFirestore();
   const auth = getAuth();
-  for (const [role, key, name] of requested) {
-    const phone = env[key]!;
+  for (const [role, , name, phone] of requested) {
     const slot = db.doc("pilot_accounts/" + role);
     const existing = await slot.get();
     if (existing.exists && existing.get("phone") !== phone) throw new Error("Pilot slot already assigned.");
@@ -79,7 +80,7 @@ export async function provision(env: NodeJS.ProcessEnv) {
 if (require.main === module) {
   startVps();
   provision(process.env).then(() => console.log("Synthetic pilot accounts ready."), () => {
-    console.error("Pilot setup failed. Check reserved numbers, existing roles and permissions.");
+    console.error("Pilot setup failed. Check test numbers, existing roles and permissions.");
     process.exitCode = 1;
   }).finally(() => getFirestore().terminate());
 }

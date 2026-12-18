@@ -1,3 +1,4 @@
+import {area, inArea} from "../domain";
 import {FieldValue, Firestore} from "firebase-admin/firestore";
 import {jakartaDateKey} from "../engines/sevenDaySummary";
 import {Dispatch} from "../engines/fcmRetryEngine";
@@ -26,7 +27,10 @@ export function scheduler(db: Firestore, dispatch: Dispatch) {
         try {
           const marker = db.doc("scheduler/" + job);
           if (job === "retry" || (await marker.get()).get("date_key") !== day) {
-            await runJob(db, job, now, dispatch);
+            const sites = await db.collection("posyandus").select().get();
+            for (const id of [area, ...sites.docs.map(site => site.id)]) {
+              await inArea(id, () => runJob(db, job, now, dispatch));
+            }
             if (job !== "retry") {
               invalidate();
               await marker.set({date_key: day, finished_at: FieldValue.serverTimestamp()});

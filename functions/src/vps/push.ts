@@ -2,9 +2,10 @@ import {createHash} from "node:crypto";
 import {FieldValue, Firestore, getFirestore, Timestamp, Transaction} from "firebase-admin/firestore";
 import {getMessaging, Message} from "firebase-admin/messaging";
 import {HttpsError} from "firebase-functions/v2/https";
-import {area, field} from "../domain";
+import {currentArea, field} from "../domain";
 import {member, Request} from "../callables/access";
 import {Dispatch} from "../engines/fcmRetryEngine";
+import {resumeCaregiver} from "../engines/caregiverPush";
 import {jakartaDateKey} from "../engines/sevenDaySummary";
 import {invalidate} from "./revision";
 
@@ -13,7 +14,7 @@ import {invalidate} from "./revision";
 async function resumeUndelivered(db: Firestore, tx: Transaction, uid: string) {
   const today = jakartaDateKey();
   const rows = await tx.get(db.collection("alerts").where("date_key", "==", today)
-    .where("posyandu_id", "==", area).where("push_status", "==", "failed"));
+    .where("posyandu_id", "==", currentArea()).where("push_status", "==", "failed"));
   const candidates = rows.docs.filter(doc => {
     const a = doc.data();
     return a.alert_type === "missed" && a.status === "open" && a.resolved === false &&
@@ -25,7 +26,7 @@ async function resumeUndelivered(db: Firestore, tx: Transaction, uid: string) {
   const seniors = await tx.getAll(...candidates.map(row => db.collection("elders").doc(row.get("elder_id"))));
   let changed = false;
   for (const [index, senior] of seniors.entries()) {
-    if (senior.get("active") !== true || senior.get("posyandu_id") !== area ||
+    if (senior.get("active") !== true || senior.get("posyandu_id") !== currentArea() ||
         senior.get("assigned_cadre_uid") !== uid) continue;
     tx.update(candidates[index].ref, {cadre_uid: uid, push_status: "pending",
       next_retry_at: null, claim_expires_at: null, last_push_error: null});
@@ -52,6 +53,7 @@ export async function updatePushDevice(req: Request) {
         throw new HttpsError("permission-denied", "Activate your account first.");
       }
       if (actor.data.role === "cadre") changed = await resumeUndelivered(db, tx, actor.uid);
+      if (["family", "neighbor"].includes(actor.data.role)) await resumeCaregiver(db, tx, actor.uid);
       tx.set(ref, {uid: actor.uid, token, updated_at: FieldValue.serverTimestamp()});
     }
     return changed;
@@ -62,44 +64,40 @@ export async function updatePushDevice(req: Request) {
 
 export function pushDispatch(db: Firestore,
   send: (message: Message) => Promise<string> = message => getMessaging().send(message)): Dispatch {
-  return async (id, recipient, message) => {
+  return async (id, recipient, message, delivery) => {
     const failed = {accepted: false, transient: false} as const;
     const unavailable = {...failed, reason: "no-device"} as const;
     if (!recipient) return unavailable;
     const user = (await db.doc("users/" + recipient).get()).data();
-    const reminder = id.startsWith("reminder_");
-    if (!reminder && user?.posyandu_id === area && user.role === "cadre" &&
+    const caregiver = delivery !== undefined;
+    if (!caregiver && user?.posyandu_id === currentArea() && user.role === "cadre" &&
         user.account_status === "pending_activation") return unavailable;
-    if (!user || user.posyandu_id !== area || user.account_status !== "active" ||
+    if (!user || user.posyandu_id !== currentArea() || user.account_status !== "active" ||
         !(user.consent_accepted_at instanceof Timestamp) ||
-        (reminder ? !["family", "neighbor"].includes(user.role) : user.role !== "cadre") ||
+        (caregiver ? !["family", "neighbor"].includes(user.role) : user.role !== "cadre") ||
         (user.role === "neighbor" && user.verification_status !== "verified")) return failed;
-    if (reminder) {
-      const ref = db.doc("notifications/" + id);
-      const created = await db.runTransaction(async tx => {
-        if ((await tx.get(ref)).exists) return false;
-        tx.create(ref, {recipient, message, created_at: FieldValue.serverTimestamp()});
-        return true;
-      });
-      if (!created) return {accepted: true};
-    }
+    // Dispatch is transport-only. The queue owns deduplication and retries.
+    const tag = delivery?.kind === "result" ? id : delivery?.kind ?? "follow-up";
+    const ttl = Math.min(30 * 60 * 1000, delivery?.remaining ?? Infinity);
     const devices = await db.collection("push_devices").where("uid", "==", recipient).limit(10).get();
     if (devices.empty) return unavailable;
-    let accepted = false, transient = false;
+    let accepted = false, transient = false, invalid = 0;
     for (const device of devices.docs) {
       try {
         await send({token: device.get("token"), notification: {title: "SigapLansia", body: message},
-          android: {ttl: 30 * 60 * 1000, notification: {tag: reminder ? "reminder" : "follow-up"}}});
+          android: {ttl, notification: {tag}}});
         accepted = true;
       } catch (err) {
         const code = (err as {code?: string}).code;
         if (code === "messaging/registration-token-not-registered" || code === "messaging/invalid-registration-token") {
+          invalid++;
           await device.ref.delete({lastUpdateTime: device.updateTime}).catch(() => {});
         } else if (code !== "messaging/mismatched-credential" && code !== "messaging/invalid-argument") {
           transient = true;
         }
       }
     }
+    if (invalid === devices.size) return unavailable;
     return accepted ? {accepted: true} : {accepted: false, transient};
   };
 }

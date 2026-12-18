@@ -1,4 +1,10 @@
 import {getFirestore} from "firebase-admin/firestore";
+import {getAuth} from "firebase-admin/auth";
+import {smsLogin} from "./sms";
+import {zenzivaConfig} from "./zenziva";
+import {messageCentralConfig} from "./messageCentral";
+import {traccarConfig} from "./traccar";
+import {adminApi, adminCredential} from "./admin";
 import {startVps} from "./runtime";
 import {apiServer, webOrigins} from "./http";
 import {startClock} from "./clock";
@@ -13,7 +19,10 @@ async function main() {
   const {pushDispatch} = await import("./push.js");
   const db = getFirestore();
   await db.doc("scheduler/sweep").get();
-  const server = apiServer(routes, origins);
+  const config = traccarConfig() ?? messageCentralConfig() ?? zenzivaConfig();
+  const key = adminCredential();
+  const server = apiServer(routes, origins, config && smsLogin(db, getAuth(), config),
+    key && adminApi(db, getAuth(), key, config));
   server.listen(port, "127.0.0.1", () => {
     const stop = startClock(db, pushDispatch(db));
     console.log("SigapLansia listening on loopback", port);

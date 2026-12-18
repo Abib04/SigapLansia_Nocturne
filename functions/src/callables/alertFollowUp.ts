@@ -1,14 +1,15 @@
 import {FieldValue, getFirestore, Timestamp, Transaction} from "firebase-admin/firestore";
 import {HttpsError, onCall} from "firebase-functions/v2/https";
-import {area, field} from "../domain";
+import {currentArea, field} from "../domain";
 import {complaintFields, newComplaint, observation, reportId} from "../engines/complaintModel";
 import {areaElder, cadreActor, documentId, Request} from "./access";
+import {queueOutcome} from "../engines/caregiverPush";
 
 async function scopedAlert(tx: Transaction, request: Request) {
   const actor = await cadreActor(tx, request);
   const ref = getFirestore().collection("alerts").doc(documentId(request.data?.alert_id));
   const alert = (await tx.get(ref)).data();
-  if (!alert || alert.posyandu_id !== area || alert.alert_type !== "missed") {
+  if (!alert || alert.posyandu_id !== currentArea() || alert.alert_type !== "missed") {
     throw new HttpsError("permission-denied", "Alert unavailable.");
   }
   const elder = await areaElder(tx, alert.elder_id);
@@ -67,6 +68,10 @@ export const resolveMissedAlert = onCall((request: Request) =>
       tx.create(complaint, newComplaint(complaintId, elder.data()!, actor, fields, ref.id));
     }
     const terminal = outcome !== "unreachable";
+    if (terminal) {
+      const kind = complaintId ? "escalated" : outcome === "emergency_triggered" ? "contact" : "completed";
+      queueOutcome(getFirestore(), tx, kind, ref.id, elder.id, elder.data()!);
+    }
     const status = terminal ? outcome : "acknowledged";
     const at = FieldValue.serverTimestamp();
     tx.update(ref, {

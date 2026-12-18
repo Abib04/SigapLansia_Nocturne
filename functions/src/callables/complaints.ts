@@ -1,8 +1,9 @@
 import {FieldValue, getFirestore} from "firebase-admin/firestore";
 import {HttpsError, onCall} from "firebase-functions/v2/https";
-import {area} from "../domain";
+import {currentArea} from "../domain";
 import {complaintFields, event, newComplaint, observation, reportId} from "../engines/complaintModel";
 import {areaElder, cadreActor, documentId, member, Request} from "./access";
+import {queueOutcome} from "../engines/caregiverPush";
 
 export const submitComplaint = onCall(async (request: Request) => {
   const db = getFirestore();
@@ -19,7 +20,7 @@ export const submitComplaint = onCall(async (request: Request) => {
     const ref = db.collection("complaints").doc(reportId("caregiver", uid, senior.id, documentId(input.submission_id)));
     const existing = (await tx.get(ref)).data();
     if (existing) {
-      if (existing.posyandu_id !== area || existing.reporter_uid !== uid || existing.elder_id !== senior.id ||
+      if (existing.posyandu_id !== currentArea() || existing.reporter_uid !== uid || existing.elder_id !== senior.id ||
           Object.entries(fields).some(([key, value]) => existing[key] !== value)) {
         throw new HttpsError("already-exists", "This report was already sent. Refresh your reports.");
       }
@@ -38,8 +39,8 @@ function updateComplaint(target: "follow_up" | "resolved") {
       const actor = await cadreActor(tx, request);
       const ref = db.collection("complaints").doc(documentId(input.complaint_id));
       const report = (await tx.get(ref)).data();
-      if (!report || report.posyandu_id !== area) throw new HttpsError("permission-denied", "Report unavailable.");
-      await areaElder(tx, report.elder_id);
+      if (!report || report.posyandu_id !== currentArea()) throw new HttpsError("permission-denied", "Report unavailable.");
+      const elder = await areaElder(tx, report.elder_id);
       const note = observation(input.notes);
       const follow = target === "follow_up";
       if (follow && typeof input.home_visit !== "boolean") {
@@ -51,6 +52,7 @@ function updateComplaint(target: "follow_up" | "resolved") {
       const allowed = follow ? report.status === "pending_review" :
         ["follow_up", "puskesmas_reply"].includes(report.status);
       if (!allowed) throw new HttpsError("failed-precondition", "Report status changed. Refresh and check the timeline.");
+      queueOutcome(db, tx, follow ? "report" : "closed", ref.id, elder.id, elder.data()!);
       tx.update(ref, {
         status: target, updated_at: FieldValue.serverTimestamp(), cadre_uid: actor.uid,
         ...(follow ? {cadre_notes: note, home_visit_logged: input.home_visit} :

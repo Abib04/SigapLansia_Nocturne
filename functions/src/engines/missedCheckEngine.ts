@@ -1,8 +1,9 @@
 import { DocumentData, Firestore, Timestamp, FieldValue, Transaction } from "firebase-admin/firestore";
-import { area, demoProject } from "../domain";
+import { currentArea, demoProject } from "../domain";
 import { isVps, requireBackend } from "../vps/runtime";
 import { Dispatch } from "./fcmRetryEngine";
 import { jakartaDateKey } from "./sevenDaySummary";
+import { deliverCaregiver, queueReminder } from "./caregiverPush";
 
 export function demoMode() {
   return !isVps() && process.env.FUNCTIONS_EMULATOR === "true" && process.env.GCLOUD_PROJECT === demoProject &&
@@ -15,7 +16,7 @@ export function priority(livesAlone: boolean) {
 
 async function missing(db: Firestore, day: string, mode: "remind" | "alert") {
   requireBackend();
-  const all = await db.collection("elders").where("posyandu_id", "==", area).where("active", "==", true).get();
+  const all = await db.collection("elders").where("posyandu_id", "==", currentArea()).where("active", "==", true).get();
   const results = [];
   for (const senior of all.docs) {
     const outcome = await db.runTransaction(async tx => {
@@ -23,19 +24,19 @@ async function missing(db: Firestore, day: string, mode: "remind" | "alert") {
       const alert = db.doc("alerts/" + key + "_missed");
       const [fresh, check, existing] = await tx.getAll(senior.ref, db.doc("daily_checks/" + key), alert);
       const elder = fresh.data();
-      if (!elder?.active || elder.posyandu_id !== area || check.exists || existing.exists) return;
+      if (!elder?.active || elder.posyandu_id !== currentArea() || check.exists || existing.exists) return;
       const rank = priority(elder.lives_alone);
       if (mode === "alert") {
         tx.create(alert, {
           elder_id: senior.id, elder_name: elder.full_name, lives_alone: elder.lives_alone,
-          posyandu_id: area, cadre_uid: elder.assigned_cadre_uid, date_key: day, alert_type: "missed",
+          posyandu_id: currentArea(), cadre_uid: elder.assigned_cadre_uid, date_key: day, alert_type: "missed",
           priority_rank: rank, status: "open", resolved: false, triggered_at: FieldValue.serverTimestamp(),
           push_status: "pending", push_attempts: 0, claim_expires_at: null, next_retry_at: null,
           expires_at: Timestamp.fromDate(new Date(day + "T23:59:59+07:00")),
           acknowledged_by_uid: null, acknowledged_at: null, resolved_at: null, attempts: [],
         });
       }
-      return {rank, recipients: [elder.assigned_caregiver_uid, elder.assigned_volunteer_uid] as (string | null)[]};
+      return {rank, id: senior.id, recipients: [elder.assigned_caregiver_uid, elder.assigned_volunteer_uid] as (string | null)[]};
     });
     if (outcome) results.push(outcome);
   }
@@ -48,16 +49,27 @@ export async function runMissedCheckSweep(db: Firestore, day = jakartaDateKey())
   return {created: created.length, p1, p2: created.length - p1, date_key: day};
 }
 
-export async function morningReminders(db: Firestore, dispatch: Dispatch, day = jakartaDateKey()) {
+export async function morningReminders(db: Firestore, dispatch: Dispatch, day = jakartaDateKey(), clock = Date.now) {
   const targets = await missing(db, day, "remind");
-  const recipients = new Set(targets.flatMap(row => row.recipients));
-  for (const uid of recipients) {
-    if (uid) await dispatch(`reminder_${uid}_${day}`, uid, "A daily check is due. Open SigapLansia.");
+  const groups = new Map<string, string[]>();
+  for (const row of targets) {
+    for (const uid of new Set(row.recipients)) {
+      if (uid) {
+        const ids = groups.get(uid) ?? [];
+        ids.push(row.id);
+        groups.set(uid, ids);
+      }
+    }
   }
+  for (const [uid, ids] of groups) {
+    if (isVps()) await queueReminder(db, uid, day, ids);
+    else await dispatch(`reminder_${uid}_${day}`, uid, "A daily check is due. Open SigapLansia.");
+  }
+  if (isVps()) await deliverCaregiver(db, dispatch, clock);
 }
 
 export async function readQueue(db: Firestore, tx: Transaction, ids: Set<string>) {
-  const snapshot = await tx.get(db.collection("alerts").where("posyandu_id", "==", area));
+  const snapshot = await tx.get(db.collection("alerts").where("posyandu_id", "==", currentArea()));
   return snapshot.docs.filter(doc => ids.has(doc.get("elder_id"))).map(doc => {
     const data = doc.data();
     const {elder_id, elder_name, priority_rank, status, date_key, push_attempts, push_status, triggered_at} = data;

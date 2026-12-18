@@ -1,4 +1,4 @@
-import {getApp, initializeApp} from "firebase-admin/app";
+import {cert, getApp, initializeApp} from "firebase-admin/app";
 import {readFileSync} from "node:fs";
 import {isAbsolute} from "node:path";
 import {requireDemo} from "../domain";
@@ -11,6 +11,7 @@ let initializedProject: string | undefined;
 // for fixtures, reset, manual sweeps, or the existing Functions entry point.
 export function startVps(test = false) {
   const env = process.env;
+  let credential;
   if (test) {
     if (env.GCLOUD_PROJECT !== testProject ||
         env.FIREBASE_AUTH_EMULATOR_HOST !== "127.0.0.1:19199" ||
@@ -28,9 +29,13 @@ export function startVps(test = false) {
     if (account.project_id !== project || account.type !== "service_account") {
       throw new Error("The service account must belong to the SigapLansia project.");
     }
+    // Sign custom tokens locally with the existing systemd credential.
+    // No network IAM signing permission or client-side key is required.
+    if (env.SIGAP_ZENZIVA_SMS === "1" || env.SIGAP_MESSAGECENTRAL_SMS === "1" ||
+        env.SIGAP_TRACCAR_SMS === "1") credential = cert(account);
   }
   const projectId = test ? testProject : project;
-  initializeApp({projectId});
+  initializeApp(credential ? {projectId, credential} : {projectId});
   initializedProject = projectId;
 }
 

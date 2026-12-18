@@ -1,12 +1,13 @@
 import { DocumentData, Firestore, Transaction } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
-import { area, field } from "../domain";
+import { ageOn, currentArea, isPilotArea, clinicRole, field } from "../domain";
 import { isVps } from "../vps/runtime";
 import { jakartaDateKey, readHistories, summary, week } from "./sevenDaySummary";
 
 export const nurseId = "nurse1";
 export async function referralRecipient(db: Firestore, tx: Transaction): Promise<string | null> {
   if (!isVps()) return nurseId;
+  if (!isPilotArea()) return (await tx.get(db.doc("posyandus/" + currentArea()))).get("clinic_uid") ?? null;
   const recipient = await tx.get(db.doc("pilot_accounts/nurse_simulated"));
   return recipient.get("uid") ?? null;
 }
@@ -82,6 +83,10 @@ export async function referralContext(
   const id = senior.elder_id;
   const card = (await tx.get(db.doc("elders/" + id + "/emergency_cards/current"))).data() ?? {};
   const history = (await readHistories(db, tx, [id], day)).get(id) ?? [];
+  if (senior.has_birth_date) {
+    const birth = (await tx.get(db.doc("elders/" + id + "/registration/private"))).get("birth_date");
+    senior = {...senior, age: ageOn(birth, day)};
+  }
   return referralSnapshot(senior, report, card, history, reason, day);
 }
 
@@ -106,7 +111,7 @@ export async function readCards(
     if (
       user &&
       user.uid === doc.id &&
-      user.posyandu_id === area &&
+      user.posyandu_id === currentArea() &&
       user.verification_status === "verified" &&
       user.account_status === "active" &&
       user.consent_accepted_at
@@ -122,7 +127,7 @@ export async function readCards(
     for (const [id, role] of [
       [s.assigned_caregiver_uid, "family"],
       [s.assigned_cadre_uid, "cadre"],
-      [nurseId, "nurse_simulated"],
+      [nurseId, clinicRole()],
     ]) {
       const user = id ? people.get(id) : undefined;
       if (user?.role === role) care_contacts.push({ role, name: user!.name, phone: user!.phone });
